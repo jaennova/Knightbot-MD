@@ -15,7 +15,6 @@ async function helpCommand(sock, chatId, message) {
 ║ ➤ .ping
 ║ ➤ .alive
 ║ ➤ .tts <text>
-║ ➤ .owner
 ║ ➤ .joke
 ║ ➤ .quote
 ║ ➤ .fact
@@ -65,7 +64,7 @@ async function helpCommand(sock, chatId, message) {
 ╚═══════════════════╝
 
 ╔═══════════════════╗
-🔒 *Owner Commands*:
+⚙️ *Gestión del bot*:
 ║ ➤ .mode <public/admin/private>
 ║ ➤ .clearsession
 ║ ➤ .antidelete
@@ -146,6 +145,7 @@ async function helpCommand(sock, chatId, message) {
 ║ ➤ .ship @user
 ║ ➤ .simp @user
 ║ ➤ .stupid @user [text]
+║ ➤ .bolivianos [n]
 ╚═══════════════════╝
 
 ╔═══════════════════╗
