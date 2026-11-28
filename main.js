@@ -77,6 +77,9 @@ const ttsCommand = require('./commands/tts');
 const { tictactoeCommand, handleTicTacToeMove } = require('./commands/tictactoe');
 const { incrementMessageCount, topMembers } = require('./commands/topmembers');
 const bolivianosCommand = require('./commands/bolivianos');
+const ruletaCommand = require('./commands/ruleta');
+const escudoCommand = require('./commands/escudo');
+const perfilCommand = require('./commands/perfil');
 const deleteCommand = require('./commands/delete');
 const { handleAntilinkCommand, handleLinkDetection } = require('./commands/antilink');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
@@ -535,6 +538,15 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 break;
             case userMessage.startsWith('.bolivia'):
                 await bolivianosCommand(sock, chatId, message);
+                break;
+            case userMessage === '.ruleta':
+                await ruletaCommand(sock, chatId, message, senderId);
+                break;
+            case userMessage.startsWith('.escudo'):
+                await escudoCommand(sock, chatId, message, senderId);
+                break;
+            case userMessage.startsWith('.perfil') || userMessage.startsWith('.profile'):
+                await perfilCommand(sock, chatId, message, senderId);
                 break;
             case userMessage === '.tagall':
                 await tagAllCommand(sock, chatId, senderId, message);

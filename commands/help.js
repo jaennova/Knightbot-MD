@@ -145,7 +145,15 @@ async function helpCommand(sock, chatId, message) {
 ║ ➤ .ship @user
 ║ ➤ .simp @user
 ║ ➤ .stupid @user [text]
+╚═══════════════════╝
+
+╔═══════════════════╗
+🎯 *Operativo*:
 ║ ➤ .bolivianos [n]
+║ ➤ .bolivianos top
+║ ➤ .ruleta
+║ ➤ .escudo
+║ ➤ .perfil [@user]
 ╚═══════════════════╝
 
 ╔═══════════════════╗
