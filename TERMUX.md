@@ -144,7 +144,10 @@ chmod +x ~/.termux/boot/start-knightbot.sh
 | `.owner`       | Comparte el contacto del dueño                |
 
 En modo `private` (`.mode private`) solo el dueño y los sudo pueden usar
-comandos; en `public` cualquiera puede.
+comandos. Con `.mode admin` solo los administradores del grupo pueden usar
+comandos; con `.mode public` (por defecto) todos pueden usar los comandos
+generales, mientras que los comandos de administración siguen reservados a los
+admins del grupo.
 
 ---
 

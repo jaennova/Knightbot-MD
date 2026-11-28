@@ -26,7 +26,7 @@ const settings = {
   pairingNumber,
   usePairingCode,
   giphyApiKey: env.GIPHY_API_KEY || 'qnl7ssQChTdPjsKta2Ax2LMaGXz303tq',
-  commandMode: env.COMMAND_MODE || 'public',
+  commandMode: (env.COMMAND_MODE || '').toLowerCase(),
   maxStoreMessages: 20,
   storeWriteInterval: 10000,
   // 0 = desactivado. Si se supera, el proceso se reinicia (útil con pm2).

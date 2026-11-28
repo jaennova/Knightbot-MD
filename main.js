@@ -36,6 +36,28 @@ const axios = require('axios');
 const ffmpeg = require('fluent-ffmpeg');
 const { isSudo } = require('./lib/index');
 const isOwnerOrSudo = require('./lib/isOwner');
+
+// Modos de uso del bot:
+//   public  -> todos pueden usar comandos (los de admin siguen siendo solo para admins)
+//   admin   -> solo administradores del grupo (y owner/sudo) pueden usar comandos
+//   private -> solo owner/sudo pueden usar comandos
+const VALID_MODES = ['public', 'admin', 'private'];
+function readBotMode() {
+    // Si COMMAND_MODE está definido en .env, manda ese valor.
+    const envMode = String(settings.commandMode || '').toLowerCase();
+    if (VALID_MODES.includes(envMode)) return envMode;
+
+    // Si no, se usa el modo guardado en runtime (comando .mode).
+    let mode = 'public';
+    try {
+        const data = JSON.parse(fs.readFileSync('./data/messageCount.json'));
+        if (typeof data.mode === 'string') mode = data.mode.toLowerCase();
+        else if (typeof data.isPublic === 'boolean') mode = data.isPublic ? 'public' : 'private';
+    } catch (e) {
+        // Archivo ausente o corrupto: quedarse en public
+    }
+    return VALID_MODES.includes(mode) ? mode : 'public';
+}
 const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, handleAutotypingForCommand, showTypingAfterCommand } = require('./commands/autotyping');
 const { autoreadCommand, isAutoreadEnabled, handleAutoread } = require('./commands/autoread');
 
@@ -239,14 +261,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             console.log(`📝 Command used in ${isGroup ? 'group' : 'private'}: ${userMessage}`);
         }
         // Read bot mode once; don't early-return so moderation can still run in private mode
-        let isPublic = true;
-        try {
-            const data = JSON.parse(fs.readFileSync('./data/messageCount.json'));
-            if (typeof data.isPublic === 'boolean') isPublic = data.isPublic;
-        } catch (error) {
-            console.error('Error checking access mode:', error);
-            // default isPublic=true on error
-        }
+        const botMode = readBotMode();
+        const isPublic = botMode === 'public';
         const isOwnerOrSudoCheck = message.key.fromMe || senderIsOwnerOrSudo;
         // Check if user is banned (skip ban check for unban command)
         if (isBanned(senderId) && !userMessage.startsWith('.unban')) {
@@ -320,9 +336,19 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
             return;
         }
-        // In private mode, only owner/sudo can run commands
-        if (!isPublic && !isOwnerOrSudoCheck) {
+        // Modo private: solo owner/sudo pueden usar comandos
+        if (botMode === 'private' && !isOwnerOrSudoCheck) {
             return;
+        }
+
+        // Modo admin: solo administradores del grupo (o owner/sudo)
+        if (botMode === 'admin' && !isOwnerOrSudoCheck) {
+            if (!isGroup) return;
+            const modeAdminStatus = await isAdmin(sock, chatId, senderId);
+            if (!modeAdminStatus.isSenderAdmin) {
+                await sock.sendMessage(chatId, { text: '⚠️ Solo los administradores del grupo pueden usar comandos.', ...channelInfo }, { quoted: message });
+                return;
+            }
         }
 
         // List of admin commands
@@ -472,19 +498,20 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 }
 
                 const action = userMessage.split(' ')[1]?.toLowerCase();
+                const modeHelp = `Usage: .mode public/admin/private\n\nExamples:\n.mode public  - Todos pueden usar comandos\n.mode admin   - Solo administradores del grupo\n.mode private - Solo el owner/sudo`;
                 // If no argument provided, show current status
                 if (!action) {
-                    const currentMode = data.isPublic ? 'public' : 'private';
+                    const currentMode = readBotMode();
                     await sock.sendMessage(chatId, {
-                        text: `Current bot mode: *${currentMode}*\n\nUsage: .mode public/private\n\nExample:\n.mode public - Allow everyone to use bot\n.mode private - Restrict to owner only`,
+                        text: `Current bot mode: *${currentMode}*\n\n${modeHelp}`,
                         ...channelInfo
                     }, { quoted: message });
                     return;
                 }
 
-                if (action !== 'public' && action !== 'private') {
+                if (!VALID_MODES.includes(action)) {
                     await sock.sendMessage(chatId, {
-                        text: 'Usage: .mode public/private\n\nExample:\n.mode public - Allow everyone to use bot\n.mode private - Restrict to owner only',
+                        text: modeHelp,
                         ...channelInfo
                     }, { quoted: message });
                     return;
@@ -492,12 +519,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
                 try {
                     // Update access mode
+                    data.mode = action;
                     data.isPublic = action === 'public';
 
                     // Save updated data
                     fs.writeFileSync('./data/messageCount.json', JSON.stringify(data, null, 2));
 
-                    await sock.sendMessage(chatId, { text: `Bot is now in *${action}* mode`, ...channelInfo });
+                    const modeLabels = {
+                        public: 'todos pueden usar comandos',
+                        admin: 'solo administradores del grupo',
+                        private: 'solo el owner/sudo'
+                    };
+                    await sock.sendMessage(chatId, { text: `Bot is now in *${action}* mode (${modeLabels[action]})`, ...channelInfo });
                 } catch (error) {
                     console.error('Error updating access mode:', error);
                     await sock.sendMessage(chatId, { text: 'Failed to update bot access mode', ...channelInfo });
@@ -1246,13 +1279,7 @@ async function handleGroupParticipantUpdate(sock, update) {
         if (!id.endsWith('@g.us')) return;
 
         // Respect bot mode: only announce promote/demote in public mode
-        let isPublic = true;
-        try {
-            const modeData = JSON.parse(fs.readFileSync('./data/messageCount.json'));
-            if (typeof modeData.isPublic === 'boolean') isPublic = modeData.isPublic;
-        } catch (e) {
-            // If reading fails, default to public behavior
-        }
+        const isPublic = readBotMode() === 'public';
 
         // Handle promotion events
         if (action === 'promote') {
