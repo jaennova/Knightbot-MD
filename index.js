@@ -170,26 +170,80 @@ async function startXeonBotInc() {
         return originalSendMessage(jid, content, options)
     }
 
+    // Unwrap nested WhatsApp containers (ephemeral, viewOnce, edited, botInvoke, etc.)
+    const unwrapMessage = (msg) => {
+        let cur = normalizeMessageContent(msg) || msg
+        for (let i = 0; i < 4 && cur; i++) {
+            const inner = cur.botInvokeMessage?.message || cur.groupMentionedMessage?.message
+            if (!inner) break
+            cur = normalizeMessageContent(inner) || inner
+        }
+        return cur
+    }
+
+    const extractTextPreview = (msg) => (
+        msg?.conversation ||
+        msg?.extendedTextMessage?.text ||
+        msg?.imageMessage?.caption ||
+        msg?.videoMessage?.caption ||
+        msg?.buttonsResponseMessage?.selectedButtonId ||
+        ''
+    ).trim()
+
+    const seenWsGroups = new Set()
+    const lastDecryptWarnByGroup = new Map()
+    XeonBotInc.ws.on('CB:message', (node) => {
+        try {
+            const from = node?.attrs?.from
+            if (!from || !from.endsWith('@g.us')) return
+            if (!seenWsGroups.has(from) || process.env.DEBUG_MESSAGES === 'true') {
+                seenWsGroups.add(from)
+                const encTypes = Array.isArray(node.content)
+                    ? node.content.filter(c => c.tag === 'enc' || c.tag === 'plaintext').map(c => c.attrs?.type || c.tag).join(',')
+                    : ''
+                console.log(`[ws] CB:message grupo=${from} offline=${!!node.attrs.offline} enc=${encTypes || 'none'} addr=${node.attrs.addressing_mode || '?'}`)
+            }
+        } catch {}
+    })
+
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
         try {
             const messages = Array.isArray(chatUpdate?.messages) ? chatUpdate.messages : []
             for (const mek of messages) {
-                if (!mek?.message) continue
-                mek.message = normalizeMessageContent(mek.message) || mek.message
-                if (mek.key && mek.key.remoteJid === 'status@broadcast') {
+                const chatJid = mek?.key?.remoteJid || ''
+                const isGroupJid = chatJid.endsWith('@g.us')
+
+                if (!mek?.message) {
+                    if (isGroupJid && mek?.messageStubType) {
+                        const now = Date.now()
+                        const prev = lastDecryptWarnByGroup.get(chatJid) || 0
+                        if (now - prev > 10000 || process.env.DEBUG_MESSAGES === 'true') {
+                            lastDecryptWarnByGroup.set(chatJid, now)
+                            console.warn(`[upsert] Mensaje sin contenido en ${chatJid}: stub=${mek.messageStubType} params=${JSON.stringify(mek.messageStubParameters || [])} participant=${mek.key?.participant || '?'}`)
+                        }
+                    }
+                    continue
+                }
+                mek.message = unwrapMessage(mek.message) || mek.message
+                if (mek.key && chatJid === 'status@broadcast') {
                     await handleStatus(XeonBotInc, { ...chatUpdate, messages: [mek] });
                     continue;
                 }
+
+                const textPreview = extractTextPreview(mek.message)
+                if (isGroupJid && (textPreview.startsWith('.') || process.env.DEBUG_MESSAGES === 'true')) {
+                    console.log(`[upsert] grupo=${chatJid} type=${chatUpdate.type} fromMe=${!!mek.key?.fromMe} keys=${Object.keys(mek.message).join(',')} text=${JSON.stringify(textPreview.slice(0, 40))}`)
+                }
+
                 // In private mode, only block non-group messages (allow groups for moderation)
                 // Note: XeonBotInc.public is not synced, so we check mode in main.js instead
                 // This check is kept for backward compatibility but mainly blocks DMs
                 if (!XeonBotInc.public && !mek.key.fromMe && chatUpdate.type === 'notify') {
-                    const isGroup = mek.key?.remoteJid?.endsWith('@g.us')
-                    if (!isGroup) continue // Block DMs in private mode, but allow group messages
+                    if (!isGroupJid) continue // Block DMs in private mode, but allow group messages
                 }
                 // Antibot must run before BAE5 drop — those IDs are exactly other Baileys bots
-                if (mek.key?.remoteJid?.endsWith('@g.us') && !mek.key.fromMe) {
+                if (isGroupJid && !mek.key.fromMe) {
                     try {
                         await handleAntibotDetection(XeonBotInc, mek)
                     } catch (abErr) {
@@ -203,8 +257,8 @@ async function startXeonBotInc() {
                 } catch (err) {
                     console.error("Error in handleMessages:", err)
                     // Only try to send error message if we have a valid chatId
-                    if (mek.key && mek.key.remoteJid) {
-                        await XeonBotInc.sendMessage(mek.key.remoteJid, {
+                    if (mek.key && chatJid) {
+                        await XeonBotInc.sendMessage(chatJid, {
                             text: '❌ An error occurred while processing your message.'
                         }).catch(console.error);
                     }

@@ -203,7 +203,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const message = messages[0];
         if (!message?.message) return;
         if (type !== 'notify') return;
-        const normalizedContent = normalizeMessageContent(message.message);
+        let normalizedContent = normalizeMessageContent(message.message);
+        for (let i = 0; i < 4 && normalizedContent; i++) {
+            const inner = normalizedContent.botInvokeMessage?.message || normalizedContent.groupMentionedMessage?.message;
+            if (!inner) break;
+            normalizedContent = normalizeMessageContent(inner) || inner;
+        }
         if (normalizedContent) {
             message.message = normalizedContent;
         }
