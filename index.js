@@ -103,6 +103,24 @@ const question = (text) => {
 }
 
 
+// Quita de cualquier mensaje saliente los reenvíos al canal del autor
+// y las etiquetas de "Reenviado".
+const BRANDING_KEYS = new Set(['forwardedNewsletterMessageInfo', 'forwardingScore', 'isForwarded']);
+function stripBranding(value, depth = 0) {
+    if (!value || typeof value !== 'object' || depth > 8 || Buffer.isBuffer(value)) return;
+    for (const key of Object.keys(value)) {
+        if (BRANDING_KEYS.has(key)) {
+            delete value[key];
+            continue;
+        }
+        const child = value[key];
+        if (child && typeof child === 'object') stripBranding(child, depth + 1);
+    }
+    if (value.contextInfo && typeof value.contextInfo === 'object' && Object.keys(value.contextInfo).length === 0) {
+        delete value.contextInfo;
+    }
+}
+
 async function startXeonBotInc() {
     try {
         let { version, isLatest } = await fetchLatestBaileysVersion()
@@ -136,6 +154,13 @@ async function startXeonBotInc() {
         XeonBotInc.ev.on('creds.update', saveCreds)
 
     store.bind(XeonBotInc.ev)
+
+    // Filtro global: ningún mensaje sale con reenvío al canal del autor.
+    const originalSendMessage = XeonBotInc.sendMessage.bind(XeonBotInc)
+    XeonBotInc.sendMessage = (jid, content, options) => {
+        stripBranding(content)
+        return originalSendMessage(jid, content, options)
+    }
 
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
@@ -289,16 +314,7 @@ async function startXeonBotInc() {
             try {
                 const botNumber = XeonBotInc.user.id.split(':')[0] + '@s.whatsapp.net';
                 await XeonBotInc.sendMessage(botNumber, {
-                    text: `🤖 Bot Connected Successfully!\n\n⏰ Time: ${new Date().toLocaleString()}\n✅ Status: Online and Ready!\n\n✅Make sure to join below channel`,
-                    contextInfo: {
-                        forwardingScore: 1,
-                        isForwarded: true,
-                        forwardedNewsletterMessageInfo: {
-                            newsletterJid: '120363161513685998@newsletter',
-                            newsletterName: 'KnightBot MD',
-                            serverMessageId: -1
-                        }
-                    }
+                    text: `🤖 Bot Connected Successfully!\n\n⏰ Time: ${new Date().toLocaleString()}\n✅ Status: Online and Ready!`
                 });
             } catch (error) {
                 console.error('Error sending connection message:', error.message)
@@ -307,10 +323,7 @@ async function startXeonBotInc() {
             await delay(1999)
             console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'KNIGHT BOT'} ]`)}\n\n`))
             console.log(chalk.cyan(`< ================================================== >`))
-            console.log(chalk.magenta(`\n${global.themeemoji || '•'} YT CHANNEL: MR UNIQUE HACKER`))
-            console.log(chalk.magenta(`${global.themeemoji || '•'} GITHUB: mrunqiuehacker`))
             console.log(chalk.magenta(`${global.themeemoji || '•'} WA NUMBER: ${settings.ownerNumber}`))
-            console.log(chalk.magenta(`${global.themeemoji || '•'} CREDIT: MR UNIQUE HACKER`))
             console.log(chalk.green(`${global.themeemoji || '•'} 🤖 Bot Connected Successfully! ✅`))
             console.log(chalk.blue(`Bot Version: ${settings.version}`))
         }
