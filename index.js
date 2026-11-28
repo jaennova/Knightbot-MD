@@ -35,6 +35,7 @@ const {
     proto,
     jidNormalizedUser,
     makeCacheableSignalKeyStore,
+    normalizeMessageContent,
     delay
 } = require("@whiskeysockets/baileys")
 const NodeCache = require("node-cache")
@@ -49,10 +50,12 @@ const { join } = require('path')
 
 // Import lightweight store
 const store = require('./lib/lightweight_store')
+const { wrapGroupMetadata, getCachedMetadataForBaileys } = require('./lib/groupCache')
 
 // Initialize store
 store.readFromFile()
 const settings = require('./settings')
+const { startSilenceScheduler } = require('./lib/silence')
 setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000)
 
 // Memory optimization - Force garbage collection if available
@@ -125,11 +128,12 @@ async function startXeonBotInc() {
     try {
         let { version, isLatest } = await fetchLatestBaileysVersion()
         const { state, saveCreds } = await useMultiFileAuthState(`./session`)
-        const msgRetryCounterCache = new NodeCache()
+        const msgRetryCounterCache = new NodeCache({ stdTTL: 600, maxKeys: 5000, useClones: false })
+        const userDevicesCache = new NodeCache({ stdTTL: 1800, maxKeys: 20000, useClones: false })
 
         const XeonBotInc = makeWASocket({
             version,
-            logger: pino({ level: 'silent' }),
+            logger: pino({ level: process.env.BAILEYS_LOG_LEVEL || 'warn' }),
             printQRInTerminal: false,
             browser: ["Ubuntu", "Chrome", "20.0.04"],
             auth: {
@@ -145,10 +149,14 @@ async function startXeonBotInc() {
                 return msg?.message || ""
             },
             msgRetryCounterCache,
+            userDevicesCache,
+            cachedGroupMetadata: getCachedMetadataForBaileys,
             defaultQueryTimeoutMs: 60000,
             connectTimeoutMs: 60000,
             keepAliveIntervalMs: 10000,
         })
+
+        wrapGroupMetadata(XeonBotInc)
 
         // Save credentials when they update
         XeonBotInc.ev.on('creds.update', saveCreds)
@@ -165,44 +173,41 @@ async function startXeonBotInc() {
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
         try {
-            const mek = chatUpdate.messages[0]
-            if (!mek.message) return
-            mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
-            if (mek.key && mek.key.remoteJid === 'status@broadcast') {
-                await handleStatus(XeonBotInc, chatUpdate);
-                return;
-            }
-            // In private mode, only block non-group messages (allow groups for moderation)
-            // Note: XeonBotInc.public is not synced, so we check mode in main.js instead
-            // This check is kept for backward compatibility but mainly blocks DMs
-            if (!XeonBotInc.public && !mek.key.fromMe && chatUpdate.type === 'notify') {
-                const isGroup = mek.key?.remoteJid?.endsWith('@g.us')
-                if (!isGroup) return // Block DMs in private mode, but allow group messages
-            }
-            // Antibot must run before BAE5 drop — those IDs are exactly other Baileys bots
-            if (mek.key?.remoteJid?.endsWith('@g.us') && !mek.key.fromMe) {
-                try {
-                    await handleAntibotDetection(XeonBotInc, mek)
-                } catch (abErr) {
-                    console.error('[antibot] upsert hook:', abErr?.message || abErr)
+            const messages = Array.isArray(chatUpdate?.messages) ? chatUpdate.messages : []
+            for (const mek of messages) {
+                if (!mek?.message) continue
+                mek.message = normalizeMessageContent(mek.message) || mek.message
+                if (mek.key && mek.key.remoteJid === 'status@broadcast') {
+                    await handleStatus(XeonBotInc, { ...chatUpdate, messages: [mek] });
+                    continue;
                 }
-            }
-            if (mek.key.id.startsWith('BAE5') && mek.key.id.length === 16) return
+                // In private mode, only block non-group messages (allow groups for moderation)
+                // Note: XeonBotInc.public is not synced, so we check mode in main.js instead
+                // This check is kept for backward compatibility but mainly blocks DMs
+                if (!XeonBotInc.public && !mek.key.fromMe && chatUpdate.type === 'notify') {
+                    const isGroup = mek.key?.remoteJid?.endsWith('@g.us')
+                    if (!isGroup) continue // Block DMs in private mode, but allow group messages
+                }
+                // Antibot must run before BAE5 drop — those IDs are exactly other Baileys bots
+                if (mek.key?.remoteJid?.endsWith('@g.us') && !mek.key.fromMe) {
+                    try {
+                        await handleAntibotDetection(XeonBotInc, mek)
+                    } catch (abErr) {
+                        console.error('[antibot] upsert hook:', abErr?.message || abErr)
+                    }
+                }
+                if (mek.key?.id?.startsWith('BAE5') && mek.key.id.length === 16) continue
 
-            // Clear message retry cache to prevent memory bloat
-            if (XeonBotInc?.msgRetryCounterCache) {
-                XeonBotInc.msgRetryCounterCache.clear()
-            }
-
-            try {
-                await handleMessages(XeonBotInc, chatUpdate, true)
-            } catch (err) {
-                console.error("Error in handleMessages:", err)
-                // Only try to send error message if we have a valid chatId
-                if (mek.key && mek.key.remoteJid) {
-                    await XeonBotInc.sendMessage(mek.key.remoteJid, {
-                        text: '❌ An error occurred while processing your message.'
-                    }).catch(console.error);
+                try {
+                    await handleMessages(XeonBotInc, { ...chatUpdate, messages: [mek] }, true)
+                } catch (err) {
+                    console.error("Error in handleMessages:", err)
+                    // Only try to send error message if we have a valid chatId
+                    if (mek.key && mek.key.remoteJid) {
+                        await XeonBotInc.sendMessage(mek.key.remoteJid, {
+                            text: '❌ An error occurred while processing your message.'
+                        }).catch(console.error);
+                    }
                 }
             }
         } catch (err) {
@@ -232,7 +237,7 @@ async function startXeonBotInc() {
         let v
         if (id.endsWith("@g.us")) return new Promise(async (resolve) => {
             v = store.contacts[id] || {}
-            if (!(v.name || v.subject)) v = XeonBotInc.groupMetadata(id) || {}
+            if (!(v.name || v.subject)) v = await XeonBotInc.groupMetadata(id).catch(() => ({})) || {}
             resolve(v.name || v.subject || PhoneNumber('+' + id.replace('@s.whatsapp.net', '')).getNumber('international'))
         })
         else v = id === '0@s.whatsapp.net' ? {
@@ -301,6 +306,8 @@ async function startXeonBotInc() {
         if (connection == "open") {
             console.log(chalk.magenta(` `))
             console.log(chalk.yellow(`🌿Connected to => ` + JSON.stringify(XeonBotInc.user, null, 2)))
+
+            startSilenceScheduler(XeonBotInc)
 
             try {
                 const botNumber = XeonBotInc.user.id.split(':')[0] + '@s.whatsapp.net';
@@ -398,12 +405,6 @@ async function startXeonBotInc() {
 
     XeonBotInc.ev.on('group-participants.update', async (update) => {
         await handleGroupParticipantUpdate(XeonBotInc, update);
-    });
-
-    XeonBotInc.ev.on('messages.upsert', async (m) => {
-        if (m.messages[0].key && m.messages[0].key.remoteJid === 'status@broadcast') {
-            await handleStatus(XeonBotInc, m);
-        }
     });
 
     XeonBotInc.ev.on('status.update', async (status) => {

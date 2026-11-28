@@ -1,5 +1,5 @@
 const { handleWelcome } = require('../lib/welcome');
-const { isWelcomeOn, getWelcome } = require('../lib/index');
+const { isWelcomeOn, getWelcome, isWelcomeButtonsOn } = require('../lib/index');
 const { channelInfo } = require('../lib/messageConfig');
 const { lidToMention } = require('../lib/jidHelper');
 const fetch = require('node-fetch');
@@ -86,6 +86,23 @@ async function handleJoinEvent(sock, id, participants) {
                 });
 
                 finalMessage = `👋 *${mentionTag}* welcome to *${groupName}*!\n\n👥 Members: ${groupMetadata.participants.length}${groupDesc && groupDesc !== 'No description available' ? `\n📝 ${groupDesc}` : ''}`;
+            }
+
+            if (await isWelcomeButtonsOn(id)) {
+                try {
+                    await sock.sendMessage(id, {
+                        text: finalMessage,
+                        mentions,
+                        buttons: [
+                            { buttonId: '.reglas', buttonText: { displayText: '📜 Reglas' }, type: 1 },
+                            { buttonId: '.perfil', buttonText: { displayText: '👤 Mi perfil' }, type: 1 },
+                        ],
+                        headerType: 1,
+                    });
+                    continue;
+                } catch (err) {
+                    console.error('Welcome buttons failed, falling back to text:', err?.message || err);
+                }
             }
 
             try {

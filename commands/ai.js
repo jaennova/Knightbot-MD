@@ -1,4 +1,4 @@
-const APIs = require('../lib/api');
+const { askAI } = require('../lib/ai');
 
 async function aiCommand(sock, chatId, message) {
   try {
@@ -14,41 +14,16 @@ async function aiCommand(sock, chatId, message) {
       );
     }
 
-    await sock.sendMessage(chatId, { react: { text: '🤖', key: message.key } });
+    await sock.sendMessage(chatId, { react: { text: '🤖', key: message.key } }).catch(() => {});
 
-    let answer;
-    const steps = [
-      ['Knight chat', () => APIs.knightChatAI(query)],
-      ['Knight gpt', () => APIs.knightGptAI(query)],
-      ['fallback', () => APIs.fallbackChatAI(query)],
-    ];
-
-    for (const [name, run] of steps) {
-      try {
-        answer = await run();
-        if (answer) {
-          console.log(`[ai] OK via ${name}`);
-          break;
-        }
-      } catch (err) {
-        console.log(`[ai] ${name} failed:`, err?.message || err);
-      }
-    }
-
-    if (!answer) {
-      return sock.sendMessage(
-        chatId,
-        { text: '❌ Failed to get AI response. Try again later.' },
-        { quoted: message }
-      );
-    }
+    const answer = await askAI(query, { chatId });
 
     await sock.sendMessage(chatId, { text: answer }, { quoted: message });
   } catch (err) {
     console.error('[ai]', err?.message || err);
     await sock.sendMessage(
       chatId,
-      { text: '❌ An error occurred. Please try again later.' },
+      { text: '❌ Failed to get AI response. Try again later.' },
       { quoted: message }
     );
   }

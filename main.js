@@ -36,6 +36,7 @@ const axios = require('axios');
 const ffmpeg = require('fluent-ffmpeg');
 const { isSudo } = require('./lib/index');
 const isOwnerOrSudo = require('./lib/isOwner');
+const { normalizeMessageContent } = require('@whiskeysockets/baileys');
 
 // Modos de uso del bot:
 //   public  -> todos pueden usar comandos (los de admin siguen siendo solo para admins)
@@ -80,6 +81,20 @@ const bolivianosCommand = require('./commands/bolivianos');
 const ruletaCommand = require('./commands/ruleta');
 const escudoCommand = require('./commands/escudo');
 const perfilCommand = require('./commands/perfil');
+const { automodCommand, handleAutomod } = require('./commands/automod');
+const silencioCommand = require('./commands/silencio');
+const reporteCommand = require('./commands/reporte');
+const reglasCommand = require('./commands/reglas');
+const { autoresponderCommand, handleAutoresponder } = require('./commands/autoresponder');
+const resumenCommand = require('./commands/resumen');
+const corregirCommand = require('./commands/corregir');
+const poemaCommand = require('./commands/poema');
+const cuentoCommand = require('./commands/cuento');
+const debateCommand = require('./commands/debate');
+const personalidadCommand = require('./commands/personalidad');
+const horoscopoCommand = require('./commands/horoscopo');
+const consejoCommand = require('./commands/consejo');
+const { recordMessage } = require('./lib/history');
 const deleteCommand = require('./commands/delete');
 const { handleAntilinkCommand, handleLinkDetection } = require('./commands/antilink');
 const { handleAntitagCommand, handleTagDetection } = require('./commands/antitag');
@@ -188,6 +203,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const message = messages[0];
         if (!message?.message) return;
         if (type !== 'notify') return;
+        const normalizedContent = normalizeMessageContent(message.message);
+        if (normalizedContent) {
+            message.message = normalizedContent;
+        }
 
         // Handle autoread functionality
         await handleAutoread(sock, message);
@@ -219,6 +238,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
             } else if (buttonId === 'owner') {
                 return;
             } else if (buttonId === 'support') {
+                return;
+            } else if (buttonId === '.reglas' || buttonId === 'reglas') {
+                await reglasCommand(sock, chatId, message, '.reglas', senderId);
+                return;
+            } else if (buttonId === '.perfil' || buttonId === 'perfil') {
+                await perfilCommand(sock, chatId, message, senderId);
                 return;
             }
         }
@@ -274,7 +299,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
               return;
           } */
 
-        if (!message.key.fromMe) incrementMessageCount(chatId, senderId);
+        if (!message.key.fromMe) {
+            incrementMessageCount(chatId, senderId);
+            if (isGroup) recordMessage(chatId, senderId, rawText, message.pushName);
+        }
 
         // Check for bad words and antilink FIRST, before ANY other processing
         // Always run moderation in groups, regardless of mode
@@ -286,6 +314,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
             // Antilink checks message text internally, so run it even if userMessage is empty
             await Antilink(message, sock);
+
+            const automodHandled = await handleAutomod(sock, message, chatId, senderId, userMessage);
+            if (automodHandled) return;
         }
 
         // PM blocker: block non-owner DMs when enabled (do not ban)
@@ -312,6 +343,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await handleTagDetection(sock, chatId, message, senderId);
                 await handleMentionDetection(sock, chatId, message);
 
+                const autoresponded = await handleAutoresponder(sock, chatId, message, userMessage, senderId);
+                if (autoresponded) return;
+
                 // Only run chatbot in public mode or for owner/sudo
                 if (isPublic || isOwnerOrSudoCheck) {
                     await handleChatbotResponse(sock, chatId, message, userMessage, senderId);
@@ -335,7 +369,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
 
         // List of admin commands
-        const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.antibot', '.nobot', '.setgdesc', '.setgname', '.setgpp', '.groupstatus', '.togstatus', '.swgc', '.gstatus', '.gs'];
+        const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.antibot', '.nobot', '.antiflood', '.antisticker', '.antimedia', '.automod', '.silencio', '.setgdesc', '.setgname', '.setgpp', '.groupstatus', '.togstatus', '.swgc', '.gstatus', '.gs'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
 
         // List of owner commands
@@ -547,6 +581,45 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 break;
             case userMessage.startsWith('.perfil') || userMessage.startsWith('.profile'):
                 await perfilCommand(sock, chatId, message, senderId);
+                break;
+            case userMessage.startsWith('.antiflood') || userMessage.startsWith('.antisticker') || userMessage.startsWith('.antimedia') || userMessage === '.automod':
+                await automodCommand(sock, chatId, message, userMessage, senderId);
+                break;
+            case userMessage.startsWith('.silencio'):
+                await silencioCommand(sock, chatId, message, userMessage, senderId);
+                break;
+            case userMessage.startsWith('.reporte'):
+                await reporteCommand(sock, chatId, message, rawText, senderId);
+                break;
+            case userMessage.startsWith('.reglas'):
+                await reglasCommand(sock, chatId, message, rawText, senderId);
+                break;
+            case userMessage.startsWith('.autoresponder'):
+                await autoresponderCommand(sock, chatId, message, rawText, userMessage, senderId);
+                break;
+            case userMessage === '.resumen' || userMessage.startsWith('.resumen '):
+                await resumenCommand(sock, chatId, message, senderId);
+                break;
+            case userMessage.startsWith('.corregir'):
+                await corregirCommand(sock, chatId, message, rawText);
+                break;
+            case userMessage.startsWith('.poema'):
+                await poemaCommand(sock, chatId, message, rawText);
+                break;
+            case userMessage.startsWith('.cuento'):
+                await cuentoCommand(sock, chatId, message, rawText);
+                break;
+            case userMessage.startsWith('.debate'):
+                await debateCommand(sock, chatId, message, rawText);
+                break;
+            case userMessage.startsWith('.personalidad'):
+                await personalidadCommand(sock, chatId, message, rawText, senderId);
+                break;
+            case userMessage.startsWith('.horoscopo') || userMessage.startsWith('.horóscopo'):
+                await horoscopoCommand(sock, chatId, message, rawText);
+                break;
+            case userMessage.startsWith('.consejo'):
+                await consejoCommand(sock, chatId, message);
                 break;
             case userMessage === '.tagall':
                 await tagAllCommand(sock, chatId, senderId, message);
@@ -1251,7 +1324,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             await sock.sendMessage(chatId, {
                 text: '❌ Failed to process command!',
                 ...channelInfo
-            });
+            }).catch(() => {});
         }
     }
 }
