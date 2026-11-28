@@ -58,6 +58,38 @@ const settings = require('./settings')
 const { startSilenceScheduler } = require('./lib/silence')
 setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000)
 
+// ─── Concurrency limiter for large groups ────────────────────────────────
+// Prevents event loop saturation when hundreds of messages arrive at once.
+// MAX_CONCURRENT: how many handleMessages calls run simultaneously.
+// MAX_QUEUE:      discard messages beyond this to avoid memory blowup on Termux.
+const MAX_CONCURRENT = Number(process.env.MSG_CONCURRENCY) || 5;
+const MAX_QUEUE      = Number(process.env.MSG_QUEUE_SIZE)  || 50;
+let _activeCount = 0;
+let _queuedCount = 0;
+
+async function withConcurrencyLimit(fn) {
+    if (_activeCount >= MAX_CONCURRENT) {
+        if (_queuedCount >= MAX_QUEUE) {
+            // Drop the message to prevent RAM blowup — log only once per second
+            if (!withConcurrencyLimit._lastDrop || Date.now() - withConcurrencyLimit._lastDrop > 1000) {
+                withConcurrencyLimit._lastDrop = Date.now();
+                console.warn(`[throttle] Queue full (${MAX_QUEUE}), dropping message`);
+            }
+            return;
+        }
+        _queuedCount++;
+        await new Promise(resolve => {
+            const check = () => {
+                if (_activeCount < MAX_CONCURRENT) { resolve(); } else { setImmediate(check); }
+            };
+            setImmediate(check);
+        });
+        _queuedCount--;
+    }
+    _activeCount++;
+    try { await fn(); } finally { _activeCount--; }
+}
+
 // Memory optimization - Force garbage collection if available
 setInterval(() => {
     if (global.gc) {
@@ -252,17 +284,22 @@ async function startXeonBotInc() {
                 }
                 if (mek.key?.id?.startsWith('BAE5') && mek.key.id.length === 16) continue
 
-                try {
-                    await handleMessages(XeonBotInc, { ...chatUpdate, messages: [mek] }, true)
-                } catch (err) {
-                    console.error("Error in handleMessages:", err)
-                    // Only try to send error message if we have a valid chatId
-                    if (mek.key && chatJid) {
-                        await XeonBotInc.sendMessage(chatJid, {
-                            text: '❌ An error occurred while processing your message.'
-                        }).catch(console.error);
+                // Capture mek in closure for the concurrency-limited handler
+                const mekSnapshot = mek;
+                const updateSnapshot = chatUpdate;
+                await withConcurrencyLimit(async () => {
+                    try {
+                        await handleMessages(XeonBotInc, { ...updateSnapshot, messages: [mekSnapshot] }, true)
+                    } catch (err) {
+                        console.error("Error in handleMessages:", err)
+                        const jid = mekSnapshot.key?.remoteJid
+                        if (jid) {
+                            await XeonBotInc.sendMessage(jid, {
+                                text: '\u274c An error occurred while processing your message.'
+                            }).catch(console.error);
+                        }
                     }
-                }
+                });
             }
         } catch (err) {
             console.error("Error in messages.upsert:", err)

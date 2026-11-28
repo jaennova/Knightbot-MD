@@ -12,26 +12,31 @@ const { incrementWarningCount, resetWarningCount } = require('../lib/index');
 const STATE_FILE = path.join(__dirname, '../data/antibot.json');
 const recent = new Map(); // msgId -> ts
 
-function loadState() {
+// ─── In-memory state ─────────────────────────────────────────────────────────
+// Load once at startup; only write to disk when config changes via a command.
+// This eliminates readFileSync on every incoming group message.
+let _state = null;
+
+function _ensureState() {
+  if (_state !== null) return;
   try {
-    if (!fs.existsSync(STATE_FILE)) return {};
-    return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8') || '{}');
-  } catch {
-    return {};
-  }
+    if (fs.existsSync(STATE_FILE)) {
+      _state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8') || '{}');
+    }
+  } catch {}
+  if (!_state || typeof _state !== 'object') _state = {};
 }
 
-function saveState(state) {
-  try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
-  } catch (e) {
-    console.error('[antibot] save:', e.message);
-  }
+function saveState() {
+  _ensureState();
+  fs.writeFile(STATE_FILE, JSON.stringify(_state, null, 2), (err) => {
+    if (err) console.error('[antibot] save:', err.message);
+  });
 }
 
 function getConfig(jid) {
-  const state = loadState();
-  const cfg = state[jid] || {};
+  _ensureState();
+  const cfg = _state[jid] || {};
   return {
     enabled: cfg.enabled === true,
     action: cfg.action === 'kick' ? 'kick' : 'warn',
@@ -39,10 +44,10 @@ function getConfig(jid) {
 }
 
 function setConfig(jid, patch) {
-  const state = loadState();
-  state[jid] = { ...getConfig(jid), ...patch };
-  saveState(state);
-  return state[jid];
+  _ensureState();
+  _state[jid] = { ...getConfig(jid), ...patch };
+  saveState();
+  return _state[jid];
 }
 
 /** Classic Baileys / bot-library message ID fingerprints */
