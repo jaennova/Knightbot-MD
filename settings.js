@@ -18,10 +18,10 @@ const pairingNumber = digitsOnly(env.PAIRING_NUMBER || ownerNumber);
 const usePairingCode = String(env.USE_PAIRING_CODE || 'true').toLowerCase() !== 'false';
 
 const settings = {
-  packname: env.PACKNAME || 'Knight Bot',
-  author: env.AUTHOR || '‎',
-  botName: env.BOT_NAME || 'Knight Bot',
-  botOwner: env.BOT_OWNER || 'Professor', // Tu nombre
+  packname: env.PACKNAME || '',
+  author: env.AUTHOR || '',
+  botName: env.BOT_NAME || 'Bot',
+  botOwner: env.BOT_OWNER || '', // Tu nombre (opcional)
   ownerNumber, // Sin "+", solo código de país + número
   pairingNumber,
   usePairingCode,

@@ -29,8 +29,7 @@ function tikTokUrlVariants(url) {
 }
 
 function captionFor(title) {
-  const bot = (settings.botName || 'Knight Bot').toUpperCase();
-  return title ? `*DOWNLOADED BY ${bot}*\n\n📝 ${title}` : `*DOWNLOADED BY ${bot}*`;
+  return title ? `*${title}*` : '';
 }
 
 const TT_HEADERS = {

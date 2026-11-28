@@ -10,10 +10,7 @@ const TWITTER_PATTERNS = [
 ];
 
 function caption(quality) {
-  const bot = (settings.botName || 'Knight Bot').toUpperCase();
-  let text = `*DOWNLOADED BY ${bot}*`;
-  if (quality) text += `\n\n📹 Quality: ${quality}`;
-  return text;
+  return quality ? `📹 Quality: ${quality}` : '';
 }
 
 async function resolveMedia(url) {

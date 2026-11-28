@@ -3,7 +3,7 @@ const settings = require('../settings');
 async function helpCommand(sock, chatId, message) {
     const helpMessage = `
 ╔═══════════════════╗
-   *🤖 ${settings.botName || 'KnightBot-MD'}*
+   *🤖 ${settings.botName || 'Bot'}*
    Version: *${settings.version || '3.0.0'}*
 ╚═══════════════════╝
 

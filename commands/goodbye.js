@@ -57,7 +57,7 @@ async function handleLeaveEvent(sock, id, participants) {
                     .replace(/{user}/g, mentionTag)
                     .replace(/{group}/g, groupName);
             } else {
-                finalMessage = ` *${mentionTag}* we will never miss you! `;
+                finalMessage = `*${mentionTag}* left the group. 👋`;
             }
 
             try {
