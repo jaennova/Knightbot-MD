@@ -70,38 +70,19 @@ async function bolivianosCommand(sock, chatId, message) {
     const tags = chosen.map((p) => `@${numericId(p.phoneNumber || p.id || p.lid)}`).join(', ');
 
     await sock.sendMessage(chatId, {
-        text: `🧹 *Operativo boliviano* 🧹\n\nEliminando ${chosen.length} boliviano(s) al azar...\n\n🎯 ${tags}\n\n(después los pueden volver a agregar 😂)`,
+        text: `🧹 *Operativo boliviano* 🧹\n\nEliminando ${chosen.length} boliviano(s) al azar...\n\n🎯 ${tags}`,
         mentions: chosen.map((p) => p.phoneNumber || p.id || p.lid).filter(Boolean)
     }, { quoted: message });
 
     await delay(2000);
 
-    const removed = [];
-    const failed = [];
     for (const p of chosen) {
         const jid = p.id || p.phoneNumber || p.lid;
         try {
             await sock.groupParticipantsUpdate(chatId, [jid], 'remove');
-            removed.push(p);
         } catch (err) {
             console.error('[bolivianos] no se pudo eliminar', jid, err?.message || err);
-            failed.push(p);
         }
-    }
-
-    const removedTags = removed.map((p) => `@${numericId(p.phoneNumber || p.id || p.lid)}`).join(', ');
-
-    if (removed.length) {
-        await sock.sendMessage(chatId, {
-            text: `✅ Eliminados ${removed.length}: ${removedTags}\n\nQue vuelvan cuando quieran 😂`,
-            mentions: removed.map((p) => p.phoneNumber || p.id || p.lid).filter(Boolean)
-        });
-    } else {
-        await sock.sendMessage(chatId, { text: '❌ No se pudo eliminar a nadie. ¿Sigue siendo admin el bot?' });
-    }
-
-    if (failed.length) {
-        console.log(`[bolivianos] ${failed.length} no se pudieron eliminar`);
     }
 }
 
