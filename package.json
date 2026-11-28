@@ -6,6 +6,10 @@
   "scripts": {
     "start": "node index.js",
     "start:optimized": "node --max-old-space-size=512 --optimize-for-size --gc-interval=100 index.js",
+    "start:termux": "node --max-old-space-size=512 index.js",
+    "setup:termux": "bash scripts/termux-setup.sh",
+    "pm2:start": "pm2 start ecosystem.config.js",
+    "pm2:logs": "pm2 logs knightbot",
     "cleanup": "node cleanup.js",
     "reset-session": "node reset-session.js",
     "start:clean": "npm run cleanup && npm run start:optimized",
@@ -61,7 +65,6 @@
     "ruhend-scraper": "^8.3.0",
     "safe-stable-stringify": "^2.5.0",
     "set-cookie": "^0.0.4",
-    "sharp": "^0.32.6",
     "tough-cookie": "^5.0.0",
     "translate-google-api": "^1.0.4",
     "ws": "^8.17.1",
@@ -71,6 +74,9 @@
     "youtubedl-core": "^4.11.7",
     "yt-search": "^2.12.1",
     "ytdl-core": "^4.11.5"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.32.6"
   },
   "overrides": {
     "jimp": "^1.6.0"

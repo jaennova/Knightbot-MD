@@ -40,6 +40,7 @@ const {
 const NodeCache = require("node-cache")
 // Using a lightweight persisted store instead of makeInMemoryStore (compat across versions)
 const pino = require("pino")
+const qrcodeTerminal = require("qrcode-terminal")
 const readline = require("readline")
 const { parsePhoneNumber } = require("libphonenumber-js")
 const { PHONENUMBER_MCC } = require('@whiskeysockets/baileys/lib/Utils/generics')
@@ -62,22 +63,33 @@ setInterval(() => {
     }
 }, 60_000) // every 1 minute
 
-// Memory monitoring - Restart if RAM gets too high
-setInterval(() => {
-    const used = process.memoryUsage().rss / 1024 / 1024
-    if (used > 400) {
-        console.log('⚠️ RAM too high (>400MB), restarting bot...')
-        process.exit(1) // Panel will auto-restart
-    }
-}, 30_000) // check every 30 seconds
+// Memory monitoring - opcional. Se activa con MAX_RAM_MB en .env
+// (con pm2 conviene usar también max_memory_restart en ecosystem.config.js)
+const maxRamMb = Number(settings.maxRamMb) || 0
+if (maxRamMb > 0) {
+    setInterval(() => {
+        const used = process.memoryUsage().rss / 1024 / 1024
+        if (used > maxRamMb) {
+            console.log(`⚠️ RAM too high (${used.toFixed(0)}MB > ${maxRamMb}MB), restarting bot...`)
+            process.exit(1) // pm2 (o el supervisor) lo reinicia
+        }
+    }, 30_000) // check every 30 seconds
+}
 
-let phoneNumber = "911234567890"
-let owner = JSON.parse(fs.readFileSync('./data/owner.json'))
-
-global.botname = "KNIGHT BOT"
+global.botname = settings.botName || "KNIGHT BOT"
 global.themeemoji = "•"
-const pairingCode = !!phoneNumber || process.argv.includes("--pairing-code")
+
 const useMobile = process.argv.includes("--mobile")
+
+// Vinculación: código de emparejamiento (recomendado) o QR.
+// Se controla desde .env: PAIRING_NUMBER / USE_PAIRING_CODE
+let pairingNumber = (process.argv.includes("--pairing-code")
+    ? settings.ownerNumber
+    : settings.pairingNumber || settings.ownerNumber || "").replace(/[^0-9]/g, "")
+let pairingCode = settings.usePairingCode !== false && pairingNumber.length >= 8
+if (settings.usePairingCode !== false && pairingNumber.length < 8) {
+    console.warn('[config] ⚠️  PAIRING_NUMBER / OWNER_NUMBER parece inválido (muy corto). Se usará código QR.')
+}
 
 // Only create readline interface if we're in an interactive environment
 const rl = process.stdin.isTTY ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null
@@ -86,7 +98,7 @@ const question = (text) => {
         return new Promise((resolve) => rl.question(text, resolve))
     } else {
         // In non-interactive environment, use ownerNumber from settings
-        return Promise.resolve(settings.ownerNumber || phoneNumber)
+        return Promise.resolve(settings.pairingNumber || settings.ownerNumber)
     }
 }
 
@@ -100,7 +112,7 @@ async function startXeonBotInc() {
         const XeonBotInc = makeWASocket({
             version,
             logger: pino({ level: 'silent' }),
-            printQRInTerminal: !pairingCode,
+            printQRInTerminal: false,
             browser: ["Ubuntu", "Chrome", "20.0.04"],
             auth: {
                 creds: state.creds,
@@ -224,42 +236,46 @@ async function startXeonBotInc() {
     if (pairingCode && !XeonBotInc.authState.creds.registered) {
         if (useMobile) throw new Error('Cannot use pairing code with mobile api')
 
-        let phoneNumber
-        if (!!global.phoneNumber) {
-            phoneNumber = global.phoneNumber
-        } else {
+        let phoneNumber = pairingNumber
+        if (!phoneNumber) {
             phoneNumber = await question(chalk.bgBlack(chalk.greenBright(`Please type your WhatsApp number 😍\nFormat: 6281376552730 (without + or spaces) : `)))
         }
 
         // Clean the phone number - remove any non-digit characters
-        phoneNumber = phoneNumber.replace(/[^0-9]/g, '')
+        phoneNumber = String(phoneNumber).replace(/[^0-9]/g, '')
 
         // Validate the phone number using awesome-phonenumber
         const pn = require('awesome-phonenumber');
         if (!pn('+' + phoneNumber).isValid()) {
-            console.log(chalk.red('Invalid phone number. Please enter your full international number (e.g., 15551234567 for US, 447911123456 for UK, etc.) without + or spaces.'));
-            process.exit(1);
+            console.log(chalk.red(`Número inválido: ${phoneNumber}`));
+            console.log(chalk.yellow('Revisa OWNER_NUMBER / PAIRING_NUMBER en tu archivo .env.'));
+            console.log(chalk.yellow('Se mostrará un código QR para vincular.'));
+            pairingCode = false;
+        } else {
+            setTimeout(async () => {
+                try {
+                    let code = await XeonBotInc.requestPairingCode(phoneNumber)
+                    code = code?.match(/.{1,4}/g)?.join("-") || code
+                    console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)))
+                    console.log(chalk.yellow(`\nPlease enter this code in your WhatsApp app:\n1. Open WhatsApp\n2. Go to Settings > Linked Devices\n3. Tap "Link a Device"\n4. Enter the code shown above`))
+                } catch (error) {
+                    console.error('Error requesting pairing code:', error)
+                    console.log(chalk.red('Failed to get pairing code. Please check your phone number and try again.'))
+                    pairingCode = false
+                }
+            }, 3000)
         }
-
-        setTimeout(async () => {
-            try {
-                let code = await XeonBotInc.requestPairingCode(phoneNumber)
-                code = code?.match(/.{1,4}/g)?.join("-") || code
-                console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)))
-                console.log(chalk.yellow(`\nPlease enter this code in your WhatsApp app:\n1. Open WhatsApp\n2. Go to Settings > Linked Devices\n3. Tap "Link a Device"\n4. Enter the code shown above`))
-            } catch (error) {
-                console.error('Error requesting pairing code:', error)
-                console.log(chalk.red('Failed to get pairing code. Please check your phone number and try again.'))
-            }
-        }, 3000)
     }
 
     // Connection handling
     XeonBotInc.ev.on('connection.update', async (s) => {
         const { connection, lastDisconnect, qr } = s
-        
-        if (qr) {
-            console.log(chalk.yellow('📱 QR Code generated. Please scan with WhatsApp.'))
+
+        if (qr && !pairingCode) {
+            console.log(chalk.yellow('📱 Escanea este QR en WhatsApp > Dispositivos vinculados > Vincular dispositivo:\n'))
+            qrcodeTerminal.generate(qr, { small: true })
+        } else if (qr && pairingCode) {
+            console.log(chalk.yellow('📱 Esperando código de emparejamiento... (si no aparece, usa USE_PAIRING_CODE=false para QR)'))
         }
         
         if (connection === 'connecting') {
@@ -293,7 +309,7 @@ async function startXeonBotInc() {
             console.log(chalk.cyan(`< ================================================== >`))
             console.log(chalk.magenta(`\n${global.themeemoji || '•'} YT CHANNEL: MR UNIQUE HACKER`))
             console.log(chalk.magenta(`${global.themeemoji || '•'} GITHUB: mrunqiuehacker`))
-            console.log(chalk.magenta(`${global.themeemoji || '•'} WA NUMBER: ${owner}`))
+            console.log(chalk.magenta(`${global.themeemoji || '•'} WA NUMBER: ${settings.ownerNumber}`))
             console.log(chalk.magenta(`${global.themeemoji || '•'} CREDIT: MR UNIQUE HACKER`))
             console.log(chalk.green(`${global.themeemoji || '•'} 🤖 Bot Connected Successfully! ✅`))
             console.log(chalk.blue(`Bot Version: ${settings.version}`))

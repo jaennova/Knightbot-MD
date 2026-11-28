@@ -193,21 +193,34 @@ It is lightweight and can be easily customized to add more commands as per your 
     cd Knightbot-MD
     ```
 
-2. **Install the dependencies:**
+2. **Configure the bot:**
+
+    ```bash
+    cp .env.example .env
+    nano .env   # set OWNER_NUMBER, PAIRING_NUMBER, BOT_OWNER...
+    ```
+
+3. **Install the dependencies:**
 
     ```bash
     npm install
     ```
 
-3. **Run the bot:**
+4. **Run the bot:**
 
     ```bash
     node index.js
     ```
 
-4. **Scan the QR code:**
+5. **Link WhatsApp:**
 
-    Once the bot starts, a QR code will appear in the terminal. Scan this QR code using the Linked Devices feature in WhatsApp to connect your WhatsApp account with the bot.
+    - With `USE_PAIRING_CODE=true` (default) the terminal shows an 8-character
+      code: WhatsApp → Settings → Linked Devices → Link a device → Link with
+      phone number.
+    - With `USE_PAIRING_CODE=false` a QR code is printed in the terminal to scan.
+
+> 📱 **Running on Android with Termux?** See the full Spanish guide:
+> [TERMUX.md](TERMUX.md) (`bash scripts/termux-setup.sh`).
 
 ---
 

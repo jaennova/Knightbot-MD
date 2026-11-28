@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const webp = require('node-webpmux');
-const sharp = require('sharp');
+const sharp = require('../lib/sharp');
 const settings = require('../settings');
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;

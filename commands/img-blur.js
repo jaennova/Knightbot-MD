@@ -1,6 +1,6 @@
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const axios = require('axios');
-const sharp = require('sharp');
+const sharp = require('../lib/sharp');
 
 async function blurCommand(sock, chatId, message, quotedMessage) {
     try {
