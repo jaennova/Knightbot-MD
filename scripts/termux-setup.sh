@@ -3,11 +3,12 @@
 # Uso:  bash scripts/termux-setup.sh
 set -e
 
-echo "==> Instalando paquetes base de Termux (Node.js, Git, FFmpeg, yt-dlp)..."
+echo "==> Instalando paquetes base de Termux (Node.js, Git, FFmpeg, Python)..."
 pkg update -y
-pkg install -y nodejs-lts git ffmpeg
-# yt-dlp es opcional: respaldo local para .play cuando las APIs fallan.
-pkg install -y yt-dlp || echo "    (yt-dlp no disponible; .play usará solo las APIs)"
+pkg install -y nodejs-lts git ffmpeg python
+# yt-dlp es el respaldo local de .play. No está en los repos de Termux:
+# se instala con pip.
+python -m pip install -U yt-dlp || echo "    (no se pudo instalar yt-dlp; .play usará solo las APIs)"
 
 cd "$(dirname "$0")/.."
 

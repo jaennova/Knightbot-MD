@@ -2,7 +2,7 @@ const axios = require('axios');
 const yts = require('yt-search');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { toAudio } = require('../lib/converter');
 const APIs = require('../lib/api');
 const settings = require('../settings');
@@ -15,6 +15,20 @@ const {
 } = APIs;
 
 const TEMP_DIR = path.join(__dirname, '../temp');
+
+// Baileys necesita sharp o jimp para generar miniaturas. En Termux sharp
+// suele no estar y jimp v1 no es compatible, así que evitamos el intento.
+let sharpReady;
+function canSendThumbnails() {
+  if (sharpReady !== undefined) return sharpReady;
+  try {
+    require('sharp');
+    sharpReady = true;
+  } catch {
+    sharpReady = false;
+  }
+  return sharpReady;
+}
 
 function extractYouTubeId(input) {
   const text = String(input || '').trim();
@@ -94,7 +108,7 @@ function detectAudioFormat(buf) {
  * están caídas o bloqueadas para la red del bot.
  * Requiere tener `yt-dlp` instalado (pkg install yt-dlp en Termux).
  */
-function ytdlpDownload(url, timeoutMs = 180000) {
+function ytdlpDownload(url, extraArgs = [], timeoutMs = 150000) {
   return new Promise((resolve, reject) => {
     const bin = settings.ytdlpPath || 'yt-dlp';
     const base = path.join(TEMP_DIR, `ytdlp-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -107,6 +121,7 @@ function ytdlpDownload(url, timeoutMs = 180000) {
       '--extract-audio',
       '--audio-format', 'mp3',
       '--audio-quality', '5',
+      ...extraArgs,
       '-o', `${base}.%(ext)s`,
       url,
     ];
@@ -168,7 +183,7 @@ function ytdlpDownload(url, timeoutMs = 180000) {
       clearTimeout(timer);
 
       if (code !== 0) {
-        const detail = stderr.split('\n').map((l) => l.trim()).filter(Boolean).pop() || '';
+        const detail = stderr.trim().split('\n').map((l) => l.trim()).filter(Boolean).slice(-5).join(' | ');
         cleanup();
         reject(new Error(`yt-dlp exited with code ${code}${detail ? `: ${detail}` : ''}`));
         return;
@@ -189,9 +204,76 @@ function ytdlpDownload(url, timeoutMs = 180000) {
   });
 }
 
+/**
+ * Reintenta yt-dlp con clientes alternativos de YouTube cuando la IP está
+ * marcada con "Sign in to confirm you're not a bot".
+ */
+async function ytdlpDownloadWithFallback(url) {
+  const strategies = [
+    { name: 'default', args: [] },
+    { name: 'android_vr', args: ['--extractor-args', 'youtube:player_client=android_vr'] },
+    { name: 'web_embedded', args: ['--extractor-args', 'youtube:player_client=web_embedded'] },
+  ];
+
+  let lastError;
+  for (const strategy of strategies) {
+    try {
+      const buffer = await ytdlpDownload(url, strategy.args);
+      return { buffer, strategy: strategy.name };
+    } catch (err) {
+      lastError = err;
+      console.log(`[song] yt-dlp (${strategy.name}) failed:`, err.message);
+      if (/not installed/i.test(err.message)) break;
+      if (!/sign in to confirm|not a bot|403|forbidden/i.test(err.message)) break;
+    }
+  }
+  throw lastError || new Error('yt-dlp failed');
+}
+
+let ytdlpAvailable;
+function isYtdlpAvailable() {
+  if (ytdlpAvailable !== undefined) return ytdlpAvailable;
+  try {
+    const result = spawnSync(settings.ytdlpPath || 'yt-dlp', ['--version'], {
+      encoding: 'utf8',
+      timeout: 15000,
+    });
+    ytdlpAvailable = !result.error && result.status === 0;
+  } catch {
+    ytdlpAvailable = false;
+  }
+  return ytdlpAvailable;
+}
+
+async function tryYtdlp(videoUrl) {
+  console.log('[song] trying local yt-dlp...');
+  try {
+    const { buffer, strategy } = await ytdlpDownloadWithFallback(videoUrl);
+    if (detectAudioFormat(buffer)) {
+      console.log(`[song] OK via yt-dlp/${strategy} (${buffer.length} bytes)`);
+      return { buffer, title: null, source: `yt-dlp/${strategy}` };
+    }
+    console.log('[song] yt-dlp returned an unrecognized audio format');
+  } catch (err) {
+    console.log('[song] yt-dlp failed:', err.message);
+    if (/not installed/i.test(err.message)) return { missing: true };
+  }
+  return null;
+}
+
 async function downloadAudio(videoUrl) {
+  let ytdlpMissing = false;
+
+  // Si yt-dlp está instalado, es la vía más fiable: descarga directo de
+  // YouTube sin depender de APIs de terceros.
+  if (isYtdlpAvailable()) {
+    const local = await tryYtdlp(videoUrl);
+    if (local?.buffer) return local;
+    if (local?.missing) ytdlpMissing = true;
+  }
+
   const apiSources = [
-    { name: 'Knight API', method: () => knightSongDownload(videoUrl, 2) },
+    { name: 'Knight API', method: () => knightSongDownload(videoUrl, 1) },
     { name: 'Prexzy', method: () => prexzySongDownload(videoUrl) },
   ];
 
@@ -236,20 +318,14 @@ async function downloadAudio(videoUrl) {
     }
   }
 
-  // Respaldo local: no depende de APIs de terceros.
-  try {
-    console.log('[song] trying local yt-dlp fallback...');
-    const buffer = await ytdlpDownload(videoUrl);
-    if (detectAudioFormat(buffer)) {
-      console.log(`[song] OK via yt-dlp (${buffer.length} bytes)`);
-      return { buffer, title: null, source: 'yt-dlp' };
-    }
-    console.log('[song] yt-dlp returned an unrecognized audio format');
-  } catch (err) {
-    console.log('[song] yt-dlp fallback failed:', err.message);
+  // Si yt-dlp no estaba disponible al inicio, no hay nada más que probar.
+  if (!isYtdlpAvailable()) {
+    ytdlpMissing = true;
   }
 
-  throw new Error('All download sources failed. The content may be unavailable or blocked.');
+  const error = new Error('All download sources failed. The content may be unavailable or blocked.');
+  error.ytdlpMissing = ytdlpMissing;
+  throw error;
 }
 
 async function songCommand(sock, chatId, message) {
@@ -272,7 +348,7 @@ async function songCommand(sock, chatId, message) {
     }
 
     const caption = `🎵 Downloading: *${video.title || 'YouTube Audio'}*\n⏱ Duration: ${video.timestamp || '—'}`;
-    if (video.thumbnail && /^https?:\/\//i.test(video.thumbnail)) {
+    if (video.thumbnail && /^https?:\/\//i.test(video.thumbnail) && canSendThumbnails()) {
       try {
         await sock.sendMessage(chatId, { image: { url: video.thumbnail }, caption }, { quoted: message });
       } catch (thumbErr) {
@@ -319,7 +395,9 @@ async function songCommand(sock, chatId, message) {
   } catch (err) {
     console.error('Song command error:', err);
     let errorMessage = '❌ Failed to download song.';
-    if (err.message?.includes('All download sources failed')) {
+    if (err.ytdlpMissing) {
+      errorMessage = '❌ No download source worked. Install yt-dlp: pkg install python && pip install -U yt-dlp';
+    } else if (err.message?.includes('All download sources failed')) {
       errorMessage = '❌ All download sources failed. The content may be unavailable or blocked.';
     } else if (err.message?.includes('blocked') || err.response?.status === 451) {
       errorMessage = '❌ Download blocked or unavailable in your region.';
