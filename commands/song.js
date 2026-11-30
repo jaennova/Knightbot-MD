@@ -2,17 +2,19 @@ const axios = require('axios');
 const yts = require('yt-search');
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
 const { toAudio } = require('../lib/converter');
 const APIs = require('../lib/api');
+const settings = require('../settings');
 
 const {
   UA,
   isIpLockedCdn,
   knightSongDownload,
-  hectorSongDownload,
-  princeSongDownload,
   prexzySongDownload,
 } = APIs;
+
+const TEMP_DIR = path.join(__dirname, '../temp');
 
 function extractYouTubeId(input) {
   const text = String(input || '').trim();
@@ -48,7 +50,7 @@ async function resolveVideoInfo(text) {
   return search.videos[0];
 }
 
-async function fetchAudioBuffer(audioUrl, headers, attempts = 3) {
+async function fetchAudioBuffer(audioUrl, headers, attempts = 2) {
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
@@ -87,16 +89,179 @@ function detectAudioFormat(buf) {
   return null;
 }
 
+/**
+ * Descarga local con yt-dlp. Sirve como respaldo cuando las APIs externas
+ * están caídas o bloqueadas para la red del bot.
+ * Requiere tener `yt-dlp` instalado (pkg install yt-dlp en Termux).
+ */
+function ytdlpDownload(url, timeoutMs = 180000) {
+  return new Promise((resolve, reject) => {
+    const bin = settings.ytdlpPath || 'yt-dlp';
+    const base = path.join(TEMP_DIR, `ytdlp-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const args = [
+      '-f', 'bestaudio/best',
+      '--no-playlist',
+      '--no-warnings',
+      '--no-progress',
+      '--socket-timeout', '20',
+      '--extract-audio',
+      '--audio-format', 'mp3',
+      '--audio-quality', '5',
+      '-o', `${base}.%(ext)s`,
+      url,
+    ];
+
+    try {
+      fs.mkdirSync(TEMP_DIR, { recursive: true });
+    } catch (err) {
+      return reject(err);
+    }
+
+    let child;
+    try {
+      child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    } catch (err) {
+      return reject(err);
+    }
+
+    let stderr = '';
+    let settled = false;
+
+    const cleanup = () => {
+      try {
+        const prefix = path.basename(base);
+        for (const file of fs.readdirSync(TEMP_DIR)) {
+          if (file.startsWith(prefix)) {
+            try { fs.unlinkSync(path.join(TEMP_DIR, file)); } catch {}
+          }
+        }
+      } catch {}
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill('SIGKILL'); } catch {}
+      cleanup();
+      reject(new Error(`yt-dlp timeout after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+
+    child.stderr.on('data', (chunk) => {
+      stderr = (stderr + chunk.toString()).slice(-4000);
+    });
+
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      if (err.code === 'ENOENT') {
+        reject(new Error('yt-dlp is not installed'));
+      } else {
+        reject(err);
+      }
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+
+      if (code !== 0) {
+        const detail = stderr.split('\n').map((l) => l.trim()).filter(Boolean).pop() || '';
+        cleanup();
+        reject(new Error(`yt-dlp exited with code ${code}${detail ? `: ${detail}` : ''}`));
+        return;
+      }
+
+      try {
+        const file = `${base}.mp3`;
+        if (!fs.existsSync(file)) throw new Error('yt-dlp produced no MP3 file');
+        const buf = fs.readFileSync(file);
+        cleanup();
+        if (!buf.length) throw new Error('yt-dlp produced an empty file');
+        resolve(buf);
+      } catch (err) {
+        cleanup();
+        reject(err);
+      }
+    });
+  });
+}
+
+async function downloadAudio(videoUrl) {
+  const apiSources = [
+    { name: 'Knight API', method: () => knightSongDownload(videoUrl, 2) },
+    { name: 'Prexzy', method: () => prexzySongDownload(videoUrl) },
+  ];
+
+  for (const source of apiSources) {
+    try {
+      const audioData = await source.method();
+      const audioUrl =
+        audioData.download || audioData.audio || audioData.downloadUrl || audioData.dl || audioData.url;
+
+      if (!audioUrl) {
+        console.log(`[song] ${source.name} returned no download URL, trying next...`);
+        continue;
+      }
+      if (isIpLockedCdn(audioUrl)) {
+        console.log(`[song] ${source.name} gave an IP-locked CDN URL, trying next...`);
+        continue;
+      }
+
+      const headers = {
+        'User-Agent': UA,
+        Accept: '*/*',
+        'Accept-Encoding': 'identity',
+      };
+      if (audioData.referer) headers.Referer = audioData.referer;
+
+      try {
+        const buffer = await fetchAudioBuffer(audioUrl, headers);
+        if (!buffer?.length || !detectAudioFormat(buffer)) {
+          console.log(`[song] ${source.name} returned non-audio, trying next...`);
+          continue;
+        }
+        console.log(`[song] OK via ${source.name} (${buffer.length} bytes)`);
+        return { buffer, title: audioData.title || null, source: source.name };
+      } catch (downloadErr) {
+        console.log(
+          `[song] download failed from ${source.name}:`,
+          downloadErr.response?.status || downloadErr.code || downloadErr.message
+        );
+      }
+    } catch (apiErr) {
+      console.log(`[song] ${source.name} API failed:`, apiErr.message);
+    }
+  }
+
+  // Respaldo local: no depende de APIs de terceros.
+  try {
+    console.log('[song] trying local yt-dlp fallback...');
+    const buffer = await ytdlpDownload(videoUrl);
+    if (detectAudioFormat(buffer)) {
+      console.log(`[song] OK via yt-dlp (${buffer.length} bytes)`);
+      return { buffer, title: null, source: 'yt-dlp' };
+    }
+    console.log('[song] yt-dlp returned an unrecognized audio format');
+  } catch (err) {
+    console.log('[song] yt-dlp fallback failed:', err.message);
+  }
+
+  throw new Error('All download sources failed. The content may be unavailable or blocked.');
+}
+
 async function songCommand(sock, chatId, message) {
   try {
     const raw =
       message.message?.conversation ||
       message.message?.extendedTextMessage?.text ||
       '';
-    const text = raw.replace(/^\.(?:play|song|mp3|ytmp3)\s*/i, '').trim();
+    const text = raw.replace(/^\.(?:play|song|mp3|ytmp3|music)\s*/i, '').trim();
 
     if (!text) {
-      await sock.sendMessage(chatId, { text: 'Usage: .song <song name or YouTube link>' }, { quoted: message });
+      await sock.sendMessage(chatId, { text: 'Usage: .play <song name or YouTube link>' }, { quoted: message });
       return;
     }
 
@@ -108,75 +273,20 @@ async function songCommand(sock, chatId, message) {
 
     const caption = `🎵 Downloading: *${video.title || 'YouTube Audio'}*\n⏱ Duration: ${video.timestamp || '—'}`;
     if (video.thumbnail && /^https?:\/\//i.test(video.thumbnail)) {
-      await sock.sendMessage(chatId, { image: { url: video.thumbnail }, caption }, { quoted: message });
+      try {
+        await sock.sendMessage(chatId, { image: { url: video.thumbnail }, caption }, { quoted: message });
+      } catch (thumbErr) {
+        console.log('[song] thumbnail failed:', thumbErr?.message || thumbErr);
+        await sock.sendMessage(chatId, { text: caption }, { quoted: message });
+      }
     } else {
       await sock.sendMessage(chatId, { text: caption }, { quoted: message });
     }
 
-    let audioData;
-    let audioBuffer;
-
-    // Knight first; rest are fallbacks (same sources as mini)
-    const apiMethods = [
-      { name: 'Knight API', method: () => knightSongDownload(video.url) },
-      { name: 'Hector', method: () => hectorSongDownload(video.url) },
-      { name: 'Prince API', method: () => princeSongDownload(video.url) },
-      { name: 'Prexzy', method: () => prexzySongDownload(video.url) },
-      { name: 'EliteProTech', method: () => APIs.getEliteProTechDownloadByUrl(video.url) },
-      { name: 'Yupra', method: () => APIs.getYupraDownloadByUrl(video.url) },
-      { name: 'Okatsu', method: () => APIs.getOkatsuDownloadByUrl(video.url) },
-      { name: 'Izumi', method: () => APIs.getIzumiDownloadByUrl(video.url) },
-    ];
-
-    for (const apiMethod of apiMethods) {
-      try {
-        audioData = await apiMethod.method();
-        const audioUrl =
-          audioData.download || audioData.audio || audioData.downloadUrl || audioData.dl || audioData.url;
-
-        if (!audioUrl) {
-          console.log(`${apiMethod.name} returned no download URL, trying next...`);
-          continue;
-        }
-        if (isIpLockedCdn(audioUrl)) {
-          console.log(`${apiMethod.name} gave IP-locked CDN URL, trying next...`);
-          continue;
-        }
-
-        const headers = {
-          'User-Agent': UA,
-          Accept: '*/*',
-          'Accept-Encoding': 'identity',
-        };
-        if (audioData.referer) headers.Referer = audioData.referer;
-
-        try {
-          audioBuffer = await fetchAudioBuffer(audioUrl, headers);
-          if (!audioBuffer?.length || !detectAudioFormat(audioBuffer)) {
-            console.log(`${apiMethod.name} returned non-audio, trying next...`);
-            audioBuffer = null;
-            continue;
-          }
-          console.log(`[song] OK via ${apiMethod.name} (${audioBuffer.length} bytes)`);
-          break;
-        } catch (downloadErr) {
-          console.log(
-            `Download failed from ${apiMethod.name}:`,
-            downloadErr.response?.status || downloadErr.code || downloadErr.message
-          );
-        }
-      } catch (apiErr) {
-        console.log(`${apiMethod.name} API failed:`, apiErr.message);
-      }
-    }
-
-    if (!audioBuffer?.length) {
-      throw new Error('All download sources failed. The content may be unavailable or blocked.');
-    }
+    const { buffer: audioBuffer, title: apiTitle } = await downloadAudio(video.url);
 
     const detected = detectAudioFormat(audioBuffer);
     let finalBuffer = audioBuffer;
-    let finalExtension = 'mp3';
 
     if (detected.ext !== 'mp3') {
       finalBuffer = await toAudio(audioBuffer, detected.ext);
@@ -188,19 +298,19 @@ async function songCommand(sock, chatId, message) {
       {
         audio: finalBuffer,
         mimetype: 'audio/mpeg',
-        fileName: `${(audioData.title || video.title || 'song').replace(/[^\w\s-]/g, '')}.${finalExtension}`,
+        fileName: `${(apiTitle || video.title || 'song').replace(/[^\w\s-]/g, '')}.mp3`,
         ptt: false,
       },
       { quoted: message }
     );
 
+    // Limpieza de archivos temporales antiguos.
     try {
-      const tempDir = path.join(__dirname, '../temp');
-      if (!fs.existsSync(tempDir)) return;
+      if (!fs.existsSync(TEMP_DIR)) return;
       const now = Date.now();
-      for (const file of fs.readdirSync(tempDir)) {
-        if (!(file.endsWith('.mp3') || file.endsWith('.m4a') || /^\d+\.(mp3|m4a)$/.test(file))) continue;
-        const filePath = path.join(tempDir, file);
+      for (const file of fs.readdirSync(TEMP_DIR)) {
+        if (!(file.endsWith('.mp3') || file.endsWith('.m4a') || file.endsWith('.webm') || file.endsWith('.ogg'))) continue;
+        const filePath = path.join(TEMP_DIR, file);
         try {
           if (now - fs.statSync(filePath).mtimeMs > 10000) fs.unlinkSync(filePath);
         } catch {}
@@ -213,6 +323,8 @@ async function songCommand(sock, chatId, message) {
       errorMessage = '❌ All download sources failed. The content may be unavailable or blocked.';
     } else if (err.message?.includes('blocked') || err.response?.status === 451) {
       errorMessage = '❌ Download blocked or unavailable in your region.';
+    } else if (err.message?.includes('yt-dlp')) {
+      errorMessage = '❌ Download failed. Check the bot logs for details.';
     }
     await sock.sendMessage(chatId, { text: errorMessage }, { quoted: message });
   }

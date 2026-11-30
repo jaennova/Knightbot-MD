@@ -41,6 +41,8 @@ const settings = {
   mediaApiKey: env.MEDIA_API_KEY || 'knight',
   princeApiUrl: env.PRINCE_API_URL || 'https://api.princetechn.com',
   princeApiKey: env.PRINCE_API_KEY || 'prince',
+  // Respaldo local para descargas de audio (si está instalado).
+  ytdlpPath: env.YTDLP_PATH || 'yt-dlp',
 };
 
 module.exports = settings;

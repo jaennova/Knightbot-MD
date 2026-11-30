@@ -33,7 +33,11 @@ cd Knightbot-MD
 bash scripts/termux-setup.sh
 ```
 
-El script instala Node.js, Git, FFmpeg y pm2, y crea el archivo `.env`.
+El script instala Node.js, Git, FFmpeg, pm2 y (si está disponible) `yt-dlp`,
+y crea el archivo `.env`.
+
+> `yt-dlp` es el respaldo local de `.play` cuando las APIs externas fallan.
+> Si no se instaló: `pkg install yt-dlp`.
 
 > La dependencia `sharp` es **opcional**. Si falla en Android, el bot arranca
 > igual; solo los comandos que la usan (`.simage`, `.img-blur`, `.stickercrop`,
@@ -192,6 +196,7 @@ pm2 logs knightbot
 | `command not found: node` | `pkg install nodejs-lts` |
 | Error al instalar `sharp` | Es opcional; ignóralo. O prueba `pkg install libvips` y `npm install sharp --build-from-source` |
 | `.sticker` o audio fallan | Falta FFmpeg: `pkg install ffmpeg` |
+| `.play` no descarga | Ejecuta `npm run test:download` y revisa qué fuente falla. Si yt-dlp no aparece: `pkg install yt-dlp` |
 | El bot se desconecta al bloquear el celular | `termux-wake-lock` y quita la optimización de batería de Termux |
 | "Session conflict" / 440 | Hay otra sesión del bot o WhatsApp Web usando la misma cuenta. Cierra la otra instancia |
 | "logged out" / 401 | La sesión se cerró desde el celular. `rm -rf session` y vuelve a vincular |
