@@ -6,12 +6,12 @@ async function deleteCommand(sock, chatId, message, senderId) {
         const { isSenderAdmin, isBotAdmin } = await isAdmin(sock, chatId, senderId);
 
         if (!isBotAdmin) {
-            await sock.sendMessage(chatId, { text: 'I need to be an admin to delete messages.' }, { quoted: message });
+            await sock.sendMessage(chatId, { text: 'Necesito ser administrador para borrar mensajes.' }, { quoted: message });
             return;
         }
 
         if (!isSenderAdmin) {
-            await sock.sendMessage(chatId, { text: 'Only admins can use the .delete command.' }, { quoted: message });
+            await sock.sendMessage(chatId, { text: 'Solo los administradores pueden usar el comando .delete.' }, { quoted: message });
             return;
         }
 
@@ -40,7 +40,7 @@ async function deleteCommand(sock, chatId, message, senderId) {
         // If no number provided and not replying/mentioning, show usage message
         else if (countArg === null && !repliedParticipant && !mentioned) {
             await sock.sendMessage(chatId, { 
-                text: '❌ Please specify the number of messages to delete.\n\nUsage:\n• `.del 5` - Delete last 5 messages from group\n• `.del 3 @user` - Delete last 3 messages from @user\n• `.del 2` (reply to message) - Delete last 2 messages from replied user' 
+                text: '❌ Especifica la cantidad de mensajes a borrar.\n\nUso:\n• `.del 5` - Borra los últimos 5 mensajes del grupo\n• `.del 3 @usuario` - Borra los últimos 3 mensajes de @usuario\n• `.del 2` (responde a un mensaje) - Borra los últimos 2 mensajes del usuario respondido' 
             }, { quoted: message });
             return;
         }
@@ -152,7 +152,7 @@ async function deleteCommand(sock, chatId, message, senderId) {
 
     
     } catch (err) {
-        await sock.sendMessage(chatId, { text: 'Failed to delete messages.' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: 'No se pudieron borrar los mensajes.' }, { quoted: message });
     }
 }
 

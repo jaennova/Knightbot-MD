@@ -164,6 +164,7 @@ For further customization and setup guidance, click the button below:
 - **Games** like Tic-Tac-Toe for interactive group engagement
 - **Text-to-Speech** with `.tts`
 - **Sticker creation** with `.sticker`
+- **Sound stickers** (sticker with audio) with `.saudio` — requires ffmpeg with libwebp and libopus
 - **Anti-link detection** for group safety
 - **Warn and manage group members** with admin control
 

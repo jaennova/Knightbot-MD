@@ -6,7 +6,7 @@ const fetch = require('node-fetch');
 
 async function welcomeCommand(sock, chatId, message, match) {
     if (!chatId.endsWith('@g.us')) {
-        await sock.sendMessage(chatId, { text: 'This command can only be used in groups.' });
+        await sock.sendMessage(chatId, { text: 'Este comando solo se puede usar en grupos.' });
         return;
     }
 
@@ -39,7 +39,7 @@ async function handleJoinEvent(sock, id, participants) {
     const customMessage = await getWelcome(id);
     const groupMetadata = await sock.groupMetadata(id);
     const groupName = groupMetadata.subject;
-    const groupDesc = groupMetadata.desc || 'No description available';
+    const groupDesc = groupMetadata.desc || 'Sin descripción disponible';
 
     for (const participant of participants) {
         try {
@@ -85,7 +85,7 @@ async function handleJoinEvent(sock, id, participants) {
                     hour12: true
                 });
 
-                finalMessage = `👋 *${mentionTag}* welcome to *${groupName}*!\n\n👥 Members: ${groupMetadata.participants.length}${groupDesc && groupDesc !== 'No description available' ? `\n📝 ${groupDesc}` : ''}`;
+                finalMessage = `👋 ¡*${mentionTag}* bienvenido a *${groupName}*!\n\n👥 Miembros: ${groupMetadata.participants.length}${groupDesc && groupDesc !== 'Sin descripción disponible' ? `\n📝 ${groupDesc}` : ''}`;
             }
 
             if (await isWelcomeButtonsOn(id)) {

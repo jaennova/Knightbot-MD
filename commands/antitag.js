@@ -22,7 +22,7 @@ async function handleAntitagCommand(sock, chatId, userMessage, senderId, isSende
             case 'on':
                 const existingConfig = await getAntitag(chatId, 'on');
                 if (existingConfig?.enabled) {
-                    await sock.sendMessage(chatId, { text: '*_Antitag is already on_*' },{quoted :message});
+                    await sock.sendMessage(chatId, { text: '*_Antitag ya está activado_*' },{quoted :message});
                     return;
                 }
                 const result = await setAntitag(chatId, 'on', 'delete');
@@ -33,20 +33,20 @@ async function handleAntitagCommand(sock, chatId, userMessage, senderId, isSende
 
             case 'off':
                 await removeAntitag(chatId, 'on');
-                await sock.sendMessage(chatId, { text: '*_Antitag has been turned OFF_*' },{quoted :message});
+                await sock.sendMessage(chatId, { text: '*_Antitag ha sido DESACTIVADO_*' },{quoted :message});
                 break;
 
             case 'set':
                 if (args.length < 2) {
                     await sock.sendMessage(chatId, { 
-                        text: `*_Please specify an action: ${prefix}antitag set delete | kick_*` 
+                        text: `*_Especifica una acción: ${prefix}antitag set delete | kick_*` 
                     },{quoted :message});
                     return;
                 }
                 const setAction = args[1];
                 if (!['delete', 'kick'].includes(setAction)) {
                     await sock.sendMessage(chatId, { 
-                        text: '*_Invalid action. Choose delete or kick._*' 
+                        text: '*_Acción inválida. Elige delete o kick._*' 
                     },{quoted :message});
                     return;
                 }
@@ -60,16 +60,16 @@ async function handleAntitagCommand(sock, chatId, userMessage, senderId, isSende
                 const status = await getAntitag(chatId, 'on');
                 const actionConfig = await getAntitag(chatId, 'on');
                 await sock.sendMessage(chatId, { 
-                    text: `*_Antitag Configuration:_*\nStatus: ${status ? 'ON' : 'OFF'}\nAction: ${actionConfig ? actionConfig.action : 'Not set'}` 
+                    text: `*_Configuración de Antitag:_*\nEstado: ${status ? 'ACTIVADO' : 'DESACTIVADO'}\nAcción: ${actionConfig ? actionConfig.action : 'Sin definir'}` 
                 },{quoted :message});
                 break;
 
             default:
-                await sock.sendMessage(chatId, { text: `*_Use ${prefix}antitag for usage._*` },{quoted :message});
+                await sock.sendMessage(chatId, { text: `*_Usa ${prefix}antitag para ver el uso._*` },{quoted :message});
         }
     } catch (error) {
         console.error('Error in antitag command:', error);
-        await sock.sendMessage(chatId, { text: '*_Error processing antitag command_*' },{quoted :message});
+        await sock.sendMessage(chatId, { text: '*_Error al procesar el comando antitag_*' },{quoted :message});
     }
 }
 
@@ -149,7 +149,7 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                     
                     // Send warning
                     await sock.sendMessage(chatId, {
-                        text: `⚠️ *Tagall Detected!*.`
+                        text: `⚠️ *¡Tagall detectado!*.`
                     }, { quoted: message });
                     
                 } else if (action === 'kick') {
@@ -169,7 +169,7 @@ async function handleTagDetection(sock, chatId, message, senderId) {
                     // Send notification
                     const usernames = [`@${senderId.split('@')[0]}`];
                     await sock.sendMessage(chatId, {
-                        text: `🚫 *Antitag Detected!*\n\n${usernames.join(', ')} has been kicked for tagging all members.`,
+                        text: `🚫 *¡Antitag detectado!*\n\n${usernames.join(', ')} has been kicked for tagging all members.`,
                         mentions: [senderId]
                     }, { quoted: message });
                 }

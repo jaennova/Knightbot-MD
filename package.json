@@ -18,6 +18,7 @@
     "install:force": "npm install --force",
     "postinstall": "node scripts/patch-baileys.js",
     "test:download": "node scripts/test-download.js",
+  "test:soundsticker": "node scripts/test-soundsticker.js",
     "test": "echo \"Error: no test specified\" && exit 1",
     "docker:build": "docker build -t docker run -e SESSION_ID=$SESSION_ID knightbot"
   },

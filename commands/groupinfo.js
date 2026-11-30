@@ -21,20 +21,20 @@ async function groupInfoCommand(sock, chatId, msg) {
 
         // Create info text
         const text = `
-┌──「 *INFO GROUP* 」
+┌──「 *INFO DEL GRUPO* 」
 ▢ *♻️ID:*
    • ${groupMetadata.id}
-▢ *🔖NAME* : 
+▢ *🔖NOMBRE* : 
 • ${groupMetadata.subject}
-▢ *👥Members* :
+▢ *👥Miembros* :
 • ${participants.length}
-▢ *🤿Group Owner:*
+▢ *🤿Propietario:*
 • @${owner.split('@')[0]}
-▢ *🕵🏻‍♂️Admins:*
+▢ *🕵🏻‍♂️Administradores:*
 ${listAdmin}
 
-▢ *📌Description* :
-   • ${groupMetadata.desc?.toString() || 'No description'}
+▢ *📌Descripción* :
+   • ${groupMetadata.desc?.toString() || 'Sin descripción'}
 `.trim();
 
         // Send the message with image and mentions
@@ -46,7 +46,7 @@ ${listAdmin}
 
     } catch (error) {
         console.error('Error in groupinfo command:', error);
-        await sock.sendMessage(chatId, { text: 'Failed to get group info!' });
+        await sock.sendMessage(chatId, { text: '¡No se pudo obtener la información del grupo!' });
     }
 }
 

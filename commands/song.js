@@ -337,17 +337,17 @@ async function songCommand(sock, chatId, message) {
     const text = raw.replace(/^\.(?:play|song|mp3|ytmp3|music)\s*/i, '').trim();
 
     if (!text) {
-      await sock.sendMessage(chatId, { text: 'Usage: .play <song name or YouTube link>' }, { quoted: message });
+      await sock.sendMessage(chatId, { text: 'Uso: .play <nombre de canción o enlace de YouTube>' }, { quoted: message });
       return;
     }
 
     const video = await resolveVideoInfo(text);
     if (!video?.url) {
-      await sock.sendMessage(chatId, { text: 'No results found.' }, { quoted: message });
+      await sock.sendMessage(chatId, { text: 'No encontré resultados.' }, { quoted: message });
       return;
     }
 
-    const caption = `🎵 Downloading: *${video.title || 'YouTube Audio'}*\n⏱ Duration: ${video.timestamp || '—'}`;
+    const caption = `🎵 Descargando: *${video.title || 'Audio de YouTube'}*\n⏱ Duración: ${video.timestamp || '—'}`;
     if (video.thumbnail && /^https?:\/\//i.test(video.thumbnail) && canSendThumbnails()) {
       try {
         await sock.sendMessage(chatId, { image: { url: video.thumbnail }, caption }, { quoted: message });
@@ -393,16 +393,16 @@ async function songCommand(sock, chatId, message) {
       }
     } catch {}
   } catch (err) {
-    console.error('Song command error:', err);
-    let errorMessage = '❌ Failed to download song.';
+    console.error('Error en el comando song:', err);
+    let errorMessage = '❌ No se pudo descargar la canción.';
     if (err.ytdlpMissing) {
-      errorMessage = '❌ No download source worked. Install yt-dlp: pkg install python && pip install -U yt-dlp';
+      errorMessage = '❌ Ninguna fuente funcionó. Instala yt-dlp: pkg install python && pip install -U yt-dlp';
     } else if (err.message?.includes('All download sources failed')) {
-      errorMessage = '❌ All download sources failed. The content may be unavailable or blocked.';
+      errorMessage = '❌ Todas las fuentes fallaron. El contenido puede no estar disponible o estar bloqueado.';
     } else if (err.message?.includes('blocked') || err.response?.status === 451) {
-      errorMessage = '❌ Download blocked or unavailable in your region.';
+      errorMessage = '❌ La descarga está bloqueada o no disponible en tu región.';
     } else if (err.message?.includes('yt-dlp')) {
-      errorMessage = '❌ Download failed. Check the bot logs for details.';
+      errorMessage = '❌ Falló la descarga. Revisa los logs del bot para más detalles.';
     }
     await sock.sendMessage(chatId, { text: errorMessage }, { quoted: message });
   }

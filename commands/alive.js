@@ -1,8 +1,8 @@
 const settings = require("../settings");
 async function aliveCommand(sock, chatId, message) {
     try {
-        const message1 = `*✅ ${settings.botName} is online.*\n\n` +
-                       `Type *.menu* to see the command list.`;
+        const message1 = `*✅ ${settings.botName} está en línea.*\n\n` +
+                       `Escribe *.menu* para ver la lista de comandos.`;
 
         await sock.sendMessage(chatId, {
             text: message1,
@@ -18,7 +18,7 @@ async function aliveCommand(sock, chatId, message) {
         }, { quoted: message });
     } catch (error) {
         console.error('Error in alive command:', error);
-        await sock.sendMessage(chatId, { text: 'Bot is alive and running!' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '¡El bot está activo y funcionando!' }, { quoted: message });
     }
 }
 

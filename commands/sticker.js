@@ -31,7 +31,7 @@ async function stickerCommand(sock, chatId, message) {
 
     if (!mediaMessage) {
         await sock.sendMessage(chatId, { 
-            text: 'Please reply to an image/video with .sticker, or send an image/video with .sticker as the caption.',
+            text: 'Responde a una imagen o video con .sticker, o envía la imagen/video con .sticker en el pie de foto.',
             contextInfo: {
                 forwardingScore: 999,
                 isForwarded: true,
@@ -53,7 +53,7 @@ async function stickerCommand(sock, chatId, message) {
 
         if (!mediaBuffer) {
             await sock.sendMessage(chatId, { 
-                text: 'Failed to download media. Please try again.',
+                text: 'No se pudo descargar el archivo. Inténtalo de nuevo.',
                 contextInfo: {
                     forwardingScore: 999,
                     isForwarded: true,
@@ -211,7 +211,7 @@ async function stickerCommand(sock, chatId, message) {
     } catch (error) {
         console.error('Error in sticker command:', error);
         await sock.sendMessage(chatId, { 
-            text: 'Failed to create sticker! Try again later.',
+            text: '¡No se pudo crear el sticker! Inténtalo más tarde.',
             contextInfo: {
                 forwardingScore: 999,
                 isForwarded: true,
