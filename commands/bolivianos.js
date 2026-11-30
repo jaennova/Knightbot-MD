@@ -107,11 +107,16 @@ async function bolivianosCommand(sock, chatId, message) {
         for (const id of numerics) {
             if (shielded.has(id)) return false;
         }
+
+        // Solo bolivianos: el número debe empezar con 591
+        const isBolivian = [...numerics].some(id => String(id).startsWith('591'));
+        if (!isBolivian) return false;
+
         return true;
     });
 
     if (!candidates.length) {
-        await sock.sendMessage(chatId, { text: 'No hay candidatos disponibles (solo quedan admins, el bot o gente con escudo). 😅' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: 'No hay bolivianos disponibles para el operativo. 🇧🇴😅' }, { quoted: message });
         return;
     }
 
