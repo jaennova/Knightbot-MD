@@ -225,6 +225,22 @@ It is lightweight and can be easily customized to add more commands as per your 
 
 ---
 
+## ☁️ Despliegue gratis 24/7
+
+Guía completa en español: **[DEPLOY.md](DEPLOY.md)**.
+
+- **Oracle Cloud Always Free** (recomendado): VM ARM de 2 OCPU / 12 GB, 200 GB
+  de disco y 10 TB de salida al mes.
+- Instalación automática en Ubuntu (Oracle, GCP o VPS):
+  `sudo bash scripts/oracle-setup.sh`
+- Respaldos de sesión, datos y `.env`: `npm run backup` (o
+  `bash scripts/backup.sh`).
+- Alternativas con sus límites reales: Google Cloud e2-micro, paneles gratuitos
+  de Pterodactyl, Serv00, casa/Raspberry Pi y VPS baratos.
+- En Android: [TERMUX.md](TERMUX.md).
+
+---
+
 ## ☕ Support Me
 
 <div align="center">
