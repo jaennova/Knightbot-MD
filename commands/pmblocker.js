@@ -5,15 +5,15 @@ const PMBLOCKER_PATH = './data/pmblocker.json';
 
 function readState() {
     try {
-        if (!fs.existsSync(PMBLOCKER_PATH)) return { enabled: false, message: '⚠️ Direct messages are blocked!\nYou cannot DM this bot. Please contact the owner in group chats only.' };
+        if (!fs.existsSync(PMBLOCKER_PATH)) return { enabled: false, message: '⚠️ ¡Los mensajes directos están bloqueados!\nNo puedes escribirle al bot por privado. Contacta al propietario solo en los grupos.' };
         const raw = fs.readFileSync(PMBLOCKER_PATH, 'utf8');
         const data = JSON.parse(raw || '{}');
         return {
             enabled: !!data.enabled,
-            message: typeof data.message === 'string' && data.message.trim() ? data.message : '⚠️ Direct messages are blocked!\nYou cannot DM this bot. Please contact the owner in group chats only.'
+            message: typeof data.message === 'string' && data.message.trim() ? data.message : '⚠️ ¡Los mensajes directos están bloqueados!\nNo puedes escribirle al bot por privado. Contacta al propietario solo en los grupos.'
         };
     } catch {
-        return { enabled: false, message: '⚠️ Direct messages are blocked!\nYou cannot DM this bot. Please contact the owner in group chats only.' };
+        return { enabled: false, message: '⚠️ ¡Los mensajes directos están bloqueados!\nNo puedes escribirle al bot por privado. Contacta al propietario solo en los grupos.' };
     }
 }
 
@@ -34,7 +34,7 @@ async function pmblockerCommand(sock, chatId, message, args) {
     const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
     
     if (!message.key.fromMe && !isOwner) {
-        await sock.sendMessage(chatId, { text: 'Only bot owner can use this command!' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '¡Solo el propietario del bot puede usar este comando!' }, { quoted: message });
         return;
     }
     
@@ -43,29 +43,29 @@ async function pmblockerCommand(sock, chatId, message, args) {
     const state = readState();
 
     if (!sub || !['on', 'off', 'status', 'setmsg'].includes(sub.toLowerCase())) {
-        await sock.sendMessage(chatId, { text: '*PMBLOCKER (Owner only)*\n\n.pmblocker on - Enable PM auto-block\n.pmblocker off - Disable PM blocker\n.pmblocker status - Show current status\n.pmblocker setmsg <text> - Set warning message' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '*PMBLOCKER (solo propietario)*\n\n.pmblocker on - Activar bloqueo de mensajes privados\n.pmblocker off - Desactivar el bloqueo\n.pmblocker status - Ver estado actual\n.pmblocker setmsg <texto> - Establecer mensaje de aviso' }, { quoted: message });
         return;
     }
 
     if (sub.toLowerCase() === 'status') {
-        await sock.sendMessage(chatId, { text: `PM Blocker is currently *${state.enabled ? 'ON' : 'OFF'}*\nMessage: ${state.message}` }, { quoted: message });
+        await sock.sendMessage(chatId, { text: `El bloqueo de privados está *${state.enabled ? 'ACTIVADO' : 'DESACTIVADO'}*\nMensaje: ${state.message}` }, { quoted: message });
         return;
     }
 
     if (sub.toLowerCase() === 'setmsg') {
         const newMsg = rest.join(' ').trim();
         if (!newMsg) {
-            await sock.sendMessage(chatId, { text: 'Usage: .pmblocker setmsg <message>' }, { quoted: message });
+            await sock.sendMessage(chatId, { text: 'Uso: .pmblocker setmsg <mensaje>' }, { quoted: message });
             return;
         }
         writeState(state.enabled, newMsg);
-        await sock.sendMessage(chatId, { text: 'PM Blocker message updated.' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: 'Mensaje del bloqueo de privados actualizado.' }, { quoted: message });
         return;
     }
 
     const enable = sub.toLowerCase() === 'on';
     writeState(enable);
-    await sock.sendMessage(chatId, { text: `PM Blocker is now *${enable ? 'ENABLED' : 'DISABLED'}*.` }, { quoted: message });
+    await sock.sendMessage(chatId, { text: `El bloqueo de privados ahora está *${enable ? 'ACTIVADO' : 'DESACTIVADO'}*.` }, { quoted: message });
 }
 
 module.exports = { pmblockerCommand, readState };

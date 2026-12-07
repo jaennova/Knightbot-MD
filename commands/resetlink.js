@@ -15,12 +15,12 @@ async function resetlinkCommand(sock, chatId, senderId) {
             .includes(botId);
 
         if (!isAdmin) {
-            await sock.sendMessage(chatId, { text: '❌ Only admins can use this command!' });
+            await sock.sendMessage(chatId, { text: '❌ ¡Solo los administradores pueden usar este comando!' });
             return;
         }
 
         if (!isBotAdmin) {
-            await sock.sendMessage(chatId, { text: '❌ Bot must be admin to reset group link!' });
+            await sock.sendMessage(chatId, { text: '❌ ¡El bot debe ser administrador para restablecer el enlace del grupo!' });
             return;
         }
 
@@ -29,12 +29,12 @@ async function resetlinkCommand(sock, chatId, senderId) {
         
         // Send the new link
         await sock.sendMessage(chatId, { 
-            text: `✅ Group link has been successfully reset\n\n📌 New link:\nhttps://chat.whatsapp.com/${newCode}`
+            text: `✅ El enlace del grupo se restableció correctamente\n\n📌 Nuevo enlace:\nhttps://chat.whatsapp.com/${newCode}`
         });
 
     } catch (error) {
         console.error('Error in resetlink command:', error);
-        await sock.sendMessage(chatId, { text: 'Failed to reset group link!' });
+        await sock.sendMessage(chatId, { text: '¡No se pudo restablecer el enlace del grupo!' });
     }
 }
 

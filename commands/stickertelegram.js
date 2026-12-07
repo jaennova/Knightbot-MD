@@ -19,7 +19,7 @@ async function stickerTelegramCommand(sock, chatId, msg) {
         
         if (!args[0]) {
             await sock.sendMessage(chatId, { 
-                text: '⚠️ Please enter the Telegram sticker URL!\n\nExample: .tg https://t.me/addstickers/Porcientoreal' 
+                text: '⚠️ ¡Ingresa la URL del paquete de stickers de Telegram!\n\nEjemplo: .tg https://t.me/addstickers/Porcientoreal' 
             });
             return;
         }
@@ -27,7 +27,7 @@ async function stickerTelegramCommand(sock, chatId, msg) {
         // Validate URL format
         if (!args[0].match(/(https:\/\/t.me\/addstickers\/)/gi)) {
             await sock.sendMessage(chatId, { 
-                text: '❌ Invalid URL! Make sure it\'s a Telegram sticker URL.' 
+                text: '❌ ¡URL inválida! Asegúrate de que sea una URL de stickers de Telegram.' 
             });
             return;
         }
@@ -63,7 +63,7 @@ async function stickerTelegramCommand(sock, chatId, msg) {
 
             // Send initial message with sticker count
             await sock.sendMessage(chatId, { 
-                text: `📦 Found ${stickerSet.result.stickers.length} stickers\n⏳ Starting download...` 
+                text: `📦 Se encontraron ${stickerSet.result.stickers.length} stickers\n⏳ Iniciando descarga...` 
             });
 
             // Create temp directory if it doesn't exist
@@ -168,7 +168,7 @@ async function stickerTelegramCommand(sock, chatId, msg) {
 
             // Only send completion message at the end
             await sock.sendMessage(chatId, { 
-                text: `✅ Successfully downloaded ${successCount}/${stickerSet.result.stickers.length} stickers!` 
+                text: `✅ ¡Se descargaron ${successCount}/${stickerSet.result.stickers.length} stickers correctamente!` 
             });
 
         } catch (error) {
@@ -178,7 +178,7 @@ async function stickerTelegramCommand(sock, chatId, msg) {
     } catch (error) {
         console.error('Error in stickertelegram command:', error);
         await sock.sendMessage(chatId, { 
-            text: '❌ Failed to process Telegram stickers!\nMake sure:\n1. The URL is correct\n2. The sticker pack exists\n3. The sticker pack is public' 
+            text: '❌ ¡No se pudieron procesar los stickers de Telegram!\nAsegúrate de que:\n1. La URL sea correcta\n2. El paquete de stickers exista\n3. El paquete sea público' 
         });
     }
 }

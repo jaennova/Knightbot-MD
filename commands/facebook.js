@@ -94,14 +94,14 @@ async function facebookCommand(sock, chatId, message) {
     if (!url) {
       return sock.sendMessage(
         chatId,
-        { text: 'Please provide a Facebook link.\nExample: `.fb https://facebook.com/reel/...`' },
+        { text: 'Proporciona un enlace de Facebook.\nEjemplo: `.fb https://facebook.com/reel/...`' },
         { quoted: message }
       );
     }
     if (!FB_PATTERNS.some((p) => p.test(url))) {
       return sock.sendMessage(
         chatId,
-        { text: 'That is not a valid Facebook link.' },
+        { text: 'Ese no es un enlace válido de Facebook.' },
         { quoted: message }
       );
     }
@@ -118,7 +118,7 @@ async function facebookCommand(sock, chatId, message) {
     console.error('[facebook]', err?.message || err);
     await sock.sendMessage(
       chatId,
-      { text: '❌ Failed to download Facebook video. Try another link.' },
+      { text: '❌ No se pudo descargar el video de Facebook. Prueba con otro enlace.' },
       { quoted: message }
     );
   }

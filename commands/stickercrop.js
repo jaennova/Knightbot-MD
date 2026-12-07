@@ -269,7 +269,7 @@ async function stickercropCommand(sock, chatId, message) {
       return sock.sendMessage(
         chatId,
         {
-          text: '✂️ Reply to a *sticker*, *image*, or *video* that you want to crop.',
+          text: '✂️ Responde a un *sticker*, *imagen* o *video* que quieras recortar.',
         },
         { quoted: messageToQuote }
       );
@@ -286,7 +286,7 @@ async function stickercropCommand(sock, chatId, message) {
     if (!mediaBuffer) {
       return sock.sendMessage(
         chatId,
-        { text: '❌ Failed to download media. Please try again.' },
+        { text: '❌ No se pudo descargar el archivo. Inténtalo de nuevo.' },
         { quoted: messageToQuote }
       );
     }
@@ -297,7 +297,7 @@ async function stickercropCommand(sock, chatId, message) {
     console.error('[crop]', error?.message || error);
     await sock.sendMessage(
       chatId,
-      { text: '❌ Failed to crop sticker! Try with an image or video.' },
+      { text: '❌ ¡No se pudo recortar el sticker! Prueba con una imagen o un video.' },
       { quoted: message }
     );
   }

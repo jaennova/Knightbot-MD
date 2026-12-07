@@ -50,7 +50,7 @@ async function instagramCommand(sock, chatId, message) {
         
         if (!text) {
             return await sock.sendMessage(chatId, { 
-                text: "Please provide an Instagram link for the video."
+                text: "Proporciona un enlace de Instagram para el video."
             });
         }
 
@@ -67,7 +67,7 @@ async function instagramCommand(sock, chatId, message) {
         
         if (!isValidUrl) {
             return await sock.sendMessage(chatId, { 
-                text: "That is not a valid Instagram link. Please provide a valid Instagram post, reel, or video link."
+                text: "Ese no es un enlace válido de Instagram. Proporciona un enlace válido de publicación, reel o video."
             });
         }
 
@@ -79,7 +79,7 @@ async function instagramCommand(sock, chatId, message) {
         
         if (!downloadData || !downloadData.data || downloadData.data.length === 0) {
             return await sock.sendMessage(chatId, { 
-                text: "❌ No media found at the provided link. The post might be private or the link is invalid."
+                text: "❌ No se encontró contenido multimedia en el enlace. La publicación puede ser privada o el enlace no es válido."
             });
         }
 
@@ -93,7 +93,7 @@ async function instagramCommand(sock, chatId, message) {
         
         if (mediaToDownload.length === 0) {
             return await sock.sendMessage(chatId, { 
-                text: "❌ No valid media found to download. This might be a private post or the scraper failed."
+                text: "❌ No se encontró contenido válido para descargar. Puede ser una publicación privada o falló el extractor."
             });
         }
 
@@ -136,7 +136,7 @@ async function instagramCommand(sock, chatId, message) {
     } catch (error) {
         console.error('Error in Instagram command:', error);
         await sock.sendMessage(chatId, { 
-            text: "❌ An error occurred while processing the Instagram request. Please try again."
+            text: "❌ Ocurrió un error al procesar la solicitud de Instagram. Inténtalo de nuevo."
         });
     }
 }

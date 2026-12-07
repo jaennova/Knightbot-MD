@@ -10,7 +10,7 @@ async function setProfilePicture(sock, chatId, msg) {
         
         if (!msg.key.fromMe && !isOwner) {
             await sock.sendMessage(chatId, { 
-                text: '❌ This command is only available for the owner!' 
+                text: '❌ ¡Este comando solo está disponible para el propietario!' 
             });
             return;
         }
@@ -19,7 +19,7 @@ async function setProfilePicture(sock, chatId, msg) {
         const quotedMessage = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
         if (!quotedMessage) {
             await sock.sendMessage(chatId, { 
-                text: '⚠️ Please reply to an image with the .setpp command!' 
+                text: '⚠️ ¡Responde a una imagen con el comando .setpp!' 
             });
             return;
         }
@@ -28,7 +28,7 @@ async function setProfilePicture(sock, chatId, msg) {
         const imageMessage = quotedMessage.imageMessage || quotedMessage.stickerMessage;
         if (!imageMessage) {
             await sock.sendMessage(chatId, { 
-                text: '❌ The replied message must contain an image!' 
+                text: '❌ ¡El mensaje respondido debe contener una imagen!' 
             });
             return;
         }

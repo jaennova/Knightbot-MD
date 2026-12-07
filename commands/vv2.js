@@ -88,11 +88,11 @@ async function vv2Command(sock, chatId, message, senderId) {
     await sock.sendMessage(dest, payload);
 
     if (dest !== chatId) {
-      await sock.sendMessage(chatId, { text: '✅ Sent to your DM.' }, { quoted: message });
+      await sock.sendMessage(chatId, { text: '✅ Enviado a tu chat privado.' }, { quoted: message });
     }
   } catch (error) {
     console.error('[vv2]', error?.message || error);
-    await fail('❌ Error processing view-once message: ' + (error.message || 'Unknown error'));
+    await fail('❌ Error al procesar el mensaje de una sola visualización: ' + (error.message || 'Error desconocido'));
   }
 }
 

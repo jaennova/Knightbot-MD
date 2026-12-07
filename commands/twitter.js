@@ -116,14 +116,14 @@ async function twitterCommand(sock, chatId, message) {
     if (!url) {
       return sock.sendMessage(
         chatId,
-        { text: 'Please provide a Twitter / X link.\nUsage: `.twitter <url>`' },
+        { text: 'Proporciona un enlace de Twitter / X.\nUso: `.twitter <url>`' },
         { quoted: message }
       );
     }
     if (!TWITTER_PATTERNS.some((p) => p.test(url))) {
       return sock.sendMessage(
         chatId,
-        { text: '❌ Invalid link. Use an `x.com` or `twitter.com` post URL.' },
+        { text: '❌ Enlace inválido. Usa una URL de publicación de `x.com` o `twitter.com`.' },
         { quoted: message }
       );
     }
@@ -148,14 +148,14 @@ async function twitterCommand(sock, chatId, message) {
 
     await sock.sendMessage(
       chatId,
-      { text: '❌ No downloadable media found for this post.' },
+      { text: '❌ No se encontró contenido descargable en esta publicación.' },
       { quoted: message }
     );
   } catch (err) {
     console.error('[twitter]', err?.message || err);
     await sock.sendMessage(
       chatId,
-      { text: '❌ Failed to download from Twitter / X. Try another link.' },
+      { text: '❌ No se pudo descargar de Twitter / X. Prueba con otro enlace.' },
       { quoted: message }
     );
   }

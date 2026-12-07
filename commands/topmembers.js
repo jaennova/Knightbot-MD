@@ -62,7 +62,7 @@ function readModeFromCache() {
 
 function topMembers(sock, chatId, isGroup) {
     if (!isGroup) {
-        sock.sendMessage(chatId, { text: 'This command is only available in group chats.' });
+        sock.sendMessage(chatId, { text: 'Este comando solo está disponible en chats de grupo.' });
         return;
     }
 
@@ -76,7 +76,7 @@ function topMembers(sock, chatId, isGroup) {
         .slice(0, 5);
 
     if (sortedMembers.length === 0) {
-        sock.sendMessage(chatId, { text: 'No message activity recorded yet.' });
+        sock.sendMessage(chatId, { text: 'Aún no hay actividad de mensajes registrada.' });
         return;
     }
 

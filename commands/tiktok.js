@@ -113,14 +113,14 @@ async function tiktokCommand(sock, chatId, message) {
     if (!url) {
       return sock.sendMessage(
         chatId,
-        { text: 'Please provide a TikTok link.\nExample: `.tiktok https://vm.tiktok.com/...`' },
+        { text: 'Proporciona un enlace de TikTok.\nEjemplo: `.tiktok https://vm.tiktok.com/...`' },
         { quoted: message }
       );
     }
     if (!TT_PATTERNS.some((p) => p.test(url))) {
       return sock.sendMessage(
         chatId,
-        { text: 'That is not a valid TikTok link.' },
+        { text: 'Ese no es un enlace válido de TikTok.' },
         { quoted: message }
       );
     }
@@ -148,7 +148,7 @@ async function tiktokCommand(sock, chatId, message) {
     console.error('[tiktok]', err?.message || err);
     await sock.sendMessage(
       chatId,
-      { text: '❌ Failed to download TikTok video. Try again with a different link.' },
+      { text: '❌ No se pudo descargar el video de TikTok. Prueba con otro enlace.' },
       { quoted: message }
     );
   }
